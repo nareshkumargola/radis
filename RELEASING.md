@@ -44,6 +44,39 @@ code changed — so the shipped binary reports the release version. A test (`src
 the build if the committed Linux binary's version drifts from `VERSION`. Everything below is the **manual
 fallback** for building a release from your own machine.
 
+## Rapid deploy / test (source zip + `update.sh`)
+
+For a quick deploy to a server that already runs RADIS — no GitHub release, no browser — build a **source zip** and
+run `update.sh` on the server. It builds from source (`docker compose up -d --build`), backs up first, and rolls
+back automatically if the new build doesn't become healthy.
+
+1. **Build the zip** (on your machine, in the project):
+   ```bash
+   tools/make-source-zip.sh              # committed code  → dist/sentinel-agent-v<VERSION>.zip
+   tools/make-source-zip.sh --worktree   # include uncommitted edits (for testing work in progress)
+   ```
+   Its top folder is `sentinel-agent-main/` (what `update.sh` expects) and it omits `src/binaries` (so the
+   server keeps its agent binaries and the upload stays small); add `--with-binaries` to include them.
+
+2. **Copy it to the server** (into or beside the RADIS project folder):
+   ```bash
+   scp dist/sentinel-agent-v<VERSION>.zip user@server:~/
+   ```
+
+3. **Deploy** from the RADIS folder on the server:
+   ```bash
+   cd /path/to/radis          # the folder with docker-compose.yml and .env
+   bash update.sh ~/sentinel-agent-v<VERSION>.zip          # prompts before changing anything
+   bash update.sh --yes ~/sentinel-agent-v<VERSION>.zip    # unattended
+   ```
+   `update.sh` backs up the code and bundled DB → `../guardlynx-backups/<time>/`, installs the new code over the
+   folder (never touches `.env`, `src/binaries`, GeoIP data), adds any new `.env` settings, rebuilds + restarts,
+   waits for health, and **auto-restores the previous version** if it fails. `--force` allows a downgrade;
+   `--no-db-backup` skips the DB dump.
+
+First time on a **fresh** box (no `.env`/stack yet): unzip it, then `bash fix-deploy.sh` for a clean start, or use
+the release `install.sh` one-liner. After that, `update.sh` is the fast path for every later iteration.
+
 ## The flow (same every version — only the version number changes)
 
 `REPO` = your GitHub repo (e.g. `nareshkumargola/radis`). `X.Y.Z` = the new version. The application is **compiled
