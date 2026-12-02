@@ -1,0 +1,71 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install API deps
+        run: pip install -r requirements.txt
+      - name: Import-check the API (no DB needed)
+        working-directory: src
+        env:
+          APP_ENV: development
+        run: python -c "import main"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend tests + build
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          CI=true npm test -- --watchAll=false
+          npm run build
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy source to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.OCI_HOST }}
+          username: ${{ secrets.OCI_USER }}
+          key: ${{ secrets.OCI_SSH_KEY }}
+          source: "."
+          target: "/home/opc/sentinel-application"
+
+      # The server keeps its own /home/opc/sentinel-application/.env (chmod 600),
+      # created once with src/infra/I_setup.sh. Secrets never pass through CI.
+      - name: Deploy with docker compose
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.OCI_HOST }}
+          username: ${{ secrets.OCI_USER }}
+          key: ${{ secrets.OCI_SSH_KEY }}
+          script_stop: true
+          script: |
+            cd /home/opc/sentinel-application
+            test -f .env || { echo ".env missing on server — run sudo ./src/infra/I_setup.sh once"; exit 1; }
+            docker compose pull --ignore-buildable || true
+            docker compose up -d --build --remove-orphans
+            docker compose exec -T sentinel-api sh -c "cd /app && alembic upgrade head" || echo "alembic skipped"
+            docker image prune -f
+            docker compose ps
