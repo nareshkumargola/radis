@@ -72,6 +72,7 @@ from .rbac_api import rbac_router   # v9.3 organizations, roles, sites, user sco
 from .allowlist_api import allowlist_router   # v9.3 events allowlist / suppression
 from .backup_api import backup_router   # v9.3 backups to cloud buckets
 from .db_admin_api import db_admin_router   # v9.5.3 Administration -> Database (indexes, sizes, slow queries)
+from .retention_api import retention_router   # v9.38.x Settings -> Data retention (per-feature policy, sizes, purge)
 from .patch_jobs_api import patch_jobs_router   # v9.3 patch install / rollback / OS upgrade jobs + schedules
 from .edr_api import edr_router
 from .epp_api import epp_router   # v9.20.0 endpoint protection   # v9.19.0 EDR: isolation, quarantine, hunting, storyline
@@ -178,6 +179,7 @@ v1_api_router.include_router(allowlist_router, tags=["Events allowlist"], depend
 v1_api_router.include_router(vuln_router, tags=["Vulnerabilities"], dependencies=_AUTH)
 v1_api_router.include_router(backup_router, tags=["Backups"], dependencies=_AUTH)   # v9.3 backups (admin only inside)
 v1_api_router.include_router(db_admin_router, tags=["Database"], dependencies=_AUTH)   # v9.5.3 database indexes
+v1_api_router.include_router(retention_router, tags=["Data retention"], dependencies=_AUTH)   # v9.38.x per-feature retention
 v1_api_router.include_router(patch_jobs_router, tags=["Patch jobs"], dependencies=_AUTH)   # v9.3
 v1_api_router.include_router(alerting_router, tags=["Alert settings"], dependencies=_AUTH)   # v9.18.0
 v1_api_router.include_router(edr_router, tags=["EDR"], dependencies=_AUTH)   # v9.19.0

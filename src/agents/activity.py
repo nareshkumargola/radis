@@ -274,7 +274,8 @@ def _event_row(category: str, e) -> dict:
                     terminal=e.user_terminal, process_name=e.process_name, sudo=e.auth_sudo_command)
     else:
         base.update(device=e.usb_device_path, mount=e.usb_mountpoint, label=e.usb_label, fstype=e.usb_fstype,
-                    path=e.file_path, bytes=e.usb_transfer_delta_bytes, serial=e.usb_serial_number)
+                    path=e.file_path, bytes=e.usb_transfer_delta_bytes, direction=e.usb_transfer_direction,
+                    serial=e.usb_serial_number)
     return base
 
 

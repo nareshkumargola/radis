@@ -709,6 +709,9 @@ async def soc2_usb_report(
     is_high = case((U.severity.in_(HIGH_SEVERITIES), 1), else_=0)
 
     transferred = func.coalesce(U.usb_transfer_delta_bytes, 0)
+    # direction split; legacy rows (NULL direction) were writes, so they count as computer -> USB
+    to_device_bytes = case((U.usb_transfer_direction == "from_device", 0), else_=transferred)
+    from_device_bytes = case((U.usb_transfer_direction == "from_device", transferred), else_=0)
 
     # ---- 1. SUMMARY ----
     summary_q = select(
@@ -718,6 +721,8 @@ async def soc2_usb_report(
         func.count(distinct(U.usb_serial_number)).label("unique_devices"),
         func.count(distinct(U.usb_vendor)).label("unique_vendors"),
         func.sum(transferred).label("bytes_transferred"),
+        func.sum(to_device_bytes).label("bytes_to_device"),
+        func.sum(from_device_bytes).label("bytes_from_device"),
         func.sum(is_anomaly).label("anomalies"),
         func.sum(has_ioc).label("ioc_matches"),
         func.sum(is_high).label("high_sev"),
@@ -755,7 +760,7 @@ async def soc2_usb_report(
     # ---- 5. DATA TRANSFERS (bytes actually moved) ----
     transfer_q = (
         select(U.timestamp, U.usb_serial_number, U.usb_vendor, U.usb_model,
-               U.usb_transfer_delta_bytes, U.file_name, U.file_path, U.usb_mountpoint)
+               U.usb_transfer_delta_bytes, U.usb_transfer_direction, U.file_name, U.file_path, U.usb_mountpoint)
         .where(*filt, U.usb_transfer_delta_bytes.isnot(None), U.usb_transfer_delta_bytes > 0)
         .order_by(U.usb_transfer_delta_bytes.desc()).limit(DETAIL_LIMIT)
     )
@@ -780,6 +785,8 @@ async def soc2_usb_report(
                 "unique_devices": s.unique_devices or 0,
                 "unique_vendors": s.unique_vendors or 0,
                 "total_bytes_transferred": int(s.bytes_transferred or 0),
+                "bytes_to_device": int(s.bytes_to_device or 0),      # computer -> USB (written)
+                "bytes_from_device": int(s.bytes_from_device or 0),  # USB -> computer (read)
                 "anomalies": s.anomalies or 0,
                 "ioc_matches": s.ioc_matches or 0,
                 "high_severity_events": s.high_sev or 0,
@@ -808,6 +815,7 @@ async def soc2_usb_report(
                 {"timestamp": r.timestamp, "serial_number": r.usb_serial_number,
                  "vendor": r.usb_vendor, "model": r.usb_model,
                  "transfer_bytes": int(r.usb_transfer_delta_bytes or 0),
+                 "direction": r.usb_transfer_direction or "to_device",
                  "file_name": r.file_name, "file_path": r.file_path}
                 for r in transfer_rows
             ],

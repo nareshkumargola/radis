@@ -9,9 +9,11 @@ Console commands (registered through utils.commands):
                     package manager present and not locked (Windows: installer busy)
   patch_install     {job_id, scope: security|critical_important|all|items, items: [KB / package],
                      reboot: {policy: never|if_required|always, delay_minutes, message}}
-  patch_rollback    {job_id, kb (Windows) | transaction_id (dnf/yum) | package (apt), reboot}
-  patch_history     the rollback picker: dnf/yum transactions (+ packages of one), the previous
-                    version of an apt package and whether it can still be installed
+  patch_rollback    {job_id, kb (Windows) | transaction_id (dnf/yum) | package (apt) [+ version: roll back
+                    to that exact version] | action "boot_kernel" + kernel (boot an installed older kernel), reboot}
+  patch_history     the rollback picker: dnf/yum transactions (+ packages of one); for an apt package the
+                    previous version, every version installable now (repo + .deb cache) and, for a kernel,
+                    the kernels still installed on the machine (bootable without any download)
   os_upgrade_check  {job_id, method: auto|iso, iso_path, target}: leapp preupgrade (Oracle Linux /
                     RHEL / Alma / Rocky 7->8, 8->9), do-release-upgrade -c (Ubuntu), Windows feature
                     update offered by Windows Update or setup.exe /compat scanonly from an ISO path
@@ -41,6 +43,7 @@ import os
 import re
 import shutil
 import subprocess
+from functools import cmp_to_key
 import sys
 import threading
 import time
@@ -1417,6 +1420,25 @@ def run_rollback(job: dict) -> None:
             if status == "error" and re.search(r"cumulative", title, re.I):
                 detail += f". Cumulative updates often cannot be removed with wusa: {PERMANENT_HINT}"
             return _finish(job, "failed", detail)
+    elif a.get("action") == "boot_kernel":
+        # roll back a kernel by booting an older one that is STILL INSTALLED on the machine - no download needed
+        rel = re.sub(r"[^A-Za-z0-9_.+~-]", "", str(a.get("kernel") or ""))
+        if not rel:
+            return _finish(job, "failed", "kernel (the release to boot, e.g. 5.15.0-185-generic) is required")
+        job["result"]["target_kernel"] = rel
+        if rel == running_kernel():
+            return _finish(job, "done", f"{rel} is already the running kernel - nothing to do")
+        emit(job, "searching", f"selecting installed kernel {rel} for the next boot")
+        ok, detail = set_boot_kernel(rel)
+        if not ok:
+            return _finish(job, "failed", detail)
+        job["result"]["boot_selected"] = detail
+        emit(job, "selected", detail)
+        # booting another kernel only takes effect after a restart
+        if not _do_reboot(job, True, f"boot kernel {rel}"):
+            return _finish(job, "done", detail + " - reboot when ready to boot it")
+        save_job(job)
+        return
     else:
         pm = package_manager()
         if pm in ("dnf", "yum"):
@@ -1442,13 +1464,27 @@ def run_rollback(job: dict) -> None:
             if not pkg:
                 return _finish(job, "failed", "package is required to roll back with apt")
             info = apt_previous(pkg)
-            job["result"]["target_version"] = info.get("previous")
-            if not info.get("previous"):
-                return _finish(job, "failed", f"no earlier version of {pkg} in /var/log/dpkg.log - nothing to roll back to")
-            if info.get("source") is None:
-                return _finish(job, "failed", f"{pkg} {info['previous']} is no longer in the repositories or the apt cache "
-                                              f"({APT_ARCHIVES}) - it cannot be reinstalled")
-            target = info["deb"] if info["source"] == "cache" else f"{pkg}={info['previous']}"
+            req_ver = str(a.get("version") or "").strip()
+            if req_ver:
+                # roll back to a specific version the console offered (from apt-cache policy or the .deb cache)
+                if not VER_RE.match(req_ver):
+                    return _finish(job, "failed", f"invalid version {req_ver!r}")
+                if req_ver == info.get("installed"):
+                    return _finish(job, "done", f"{pkg} {req_ver} is already installed - nothing to do")
+                src, deb = apt_where(pkg, req_ver)
+                if src is None:
+                    return _finish(job, "failed", f"{pkg} {req_ver} is not in the repositories or the apt cache "
+                                                  f"({APT_ARCHIVES}) - pick a version the machine still has")
+                chosen, source, chosen_deb = req_ver, src, deb
+            else:
+                if not info.get("previous"):
+                    return _finish(job, "failed", f"no earlier version of {pkg} in /var/log/dpkg.log - nothing to roll back to")
+                if info.get("source") is None:
+                    return _finish(job, "failed", f"{pkg} {info['previous']} is no longer in the repositories or the apt cache "
+                                                  f"({APT_ARCHIVES}) - it cannot be reinstalled")
+                chosen, source, chosen_deb = info["previous"], info["source"], info.get("deb")
+            job["result"]["target_version"] = chosen
+            target = chosen_deb if source == "cache" else f"{pkg}={chosen}"
             targets = [target]
             base = ["apt-get", "-y", "--allow-downgrades", "-o", "Dpkg::Options::=--force-confold", "install"]
             # v9.21.2: a dry run first. apt refuses to put ONE package back when another package needs exactly its
@@ -1456,10 +1492,10 @@ def run_rollback(job: dict) -> None:
             # Then the packages the same update moved together go back together, and the job says which.
             rc, sim = run(["apt-get", "-s"] + base[1:] + targets, 300)
             if rc != 0 and APT_DEP_ERROR.search(sim):
-                comps = apt_companions(pkg, info["previous"], info.get("_logs") or [])
+                comps = apt_companions(pkg, chosen, info.get("_logs") or [])
                 gone = [c for c in comps if not c["source"]]
                 if gone:
-                    return _finish(job, "failed", f"{pkg} {info['previous']} can only go back together with "
+                    return _finish(job, "failed", f"{pkg} {chosen} can only go back together with "
                                    + ", ".join(f"{c['package']} {c['to']}" for c in gone)
                                    + f", which is no longer in the repositories or the apt cache ({APT_ARCHIVES})")
                 if comps:
@@ -1470,7 +1506,7 @@ def run_rollback(job: dict) -> None:
                     rc, sim = run(["apt-get", "-s"] + base[1:] + targets, 300)
                 if rc != 0 and APT_DEP_ERROR.search(sim):
                     why = apt_unmet(sim)
-                    return _finish(job, "failed", f"apt cannot roll {pkg} back to {info['previous']}: another installed package "
+                    return _finish(job, "failed", f"apt cannot roll {pkg} back to {chosen}: another installed package "
                                    "needs the current version" + (f" ({why})" if why else "")
                                    + ". Nothing was changed. Roll back that package too, or restore the snapshot taken before the update.")
             job["_m"] = len(targets)
@@ -1512,7 +1548,158 @@ def apt_previous(pkg: str) -> dict:
         deb = apt_cached_deb(pkg, old, APT_ARCHIVES)
         if deb:
             out["source"], out["deb"] = "cache", deb
+    # v9.38.x: every version this machine could actually install right now (repo + local .deb cache),
+    # plus, for a kernel, the kernels still installed on disk (bootable without any download).
+    out["installed"] = out.get("installed") or pol.get("installed")
+    out["available"] = apt_available_versions(pkg, pol, out.get("installed"))
+    if is_kernel_package(pkg):
+        out["installed_kernels"] = installed_kernels()
     return out
+
+
+# ── available older versions + kernel rollback ───────────────────────────────
+VER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+:~-]{0,127}$")
+
+
+def dpkg_vercompare(a: str, op: str, b: str) -> bool:
+    """`dpkg --compare-versions a op b` (op: lt, le, eq, ge, gt). False if dpkg is missing or the versions are odd."""
+    if not a or not b:
+        return False
+    rc, _ = run(["dpkg", "--compare-versions", a, op, b], 15)
+    return rc == 0
+
+
+def apt_cached_versions(package: str, archives: str) -> dict:
+    """{version: /var/cache/apt/archives/<deb>} for every cached .deb of `package` (any version)."""
+    out: dict = {}
+    try:
+        names = sorted(os.listdir(archives))
+    except OSError:
+        return out
+    pre = f"{package}_"
+    for n in names:
+        if n.startswith(pre) and n.endswith(".deb"):
+            mid = n[len(pre):n.rfind("_")] if "_" in n[len(pre):] else None
+            if mid:
+                out[mid.replace("%3a", ":")] = os.path.join(archives, n)
+    return out
+
+
+def apt_available_versions(package: str, policy: Optional[dict] = None, installed: Optional[str] = None) -> list:
+    """Every version of `package` this machine can install now, newest first. Each:
+    {version, sources: ["repository"|"cache"], deb, installed: bool, older: bool}."""
+    if policy is None:
+        rc, txt = run(["apt-cache", "policy", package], 60)
+        policy = parse_apt_policy(txt) if rc == 0 else {"versions": [], "installed": None}
+    installed = installed or policy.get("installed")
+    repo = list(policy.get("versions") or [])
+    cached = apt_cached_versions(package, APT_ARCHIVES)
+    order = list(repo)
+    for v in cached:
+        if v not in order:
+            order.append(v)
+    out = []
+    for v in order:
+        srcs = []
+        if v in repo:
+            srcs.append("repository")
+        if v in cached:
+            srcs.append("cache")
+        if not srcs:
+            continue
+        out.append({"version": v, "sources": srcs, "deb": cached.get(v),
+                    "installed": bool(installed and v == installed),
+                    "older": bool(installed and v != installed and dpkg_vercompare(v, "lt", installed))})
+    return out                                                           # apt-cache policy order: newest first
+
+
+KERNEL_META_RE = re.compile(r"^linux-(image|headers|modules(-extra)?|generic|virtual|lowlatency)"
+                            r"(-(generic|virtual|lowlatency|aws|azure|gcp|oracle|kvm|hwe[-0-9.]*))?$")
+KERNEL_IMAGE_RE = re.compile(r"^linux-image-(\d[\w.+-]*?)(-(generic|virtual|lowlatency|aws|azure|gcp|oracle|kvm))?$")
+
+
+def is_kernel_package(pkg: str) -> bool:
+    """A kernel metapackage / image where 'rolling back' really means booting an older, still-installed kernel."""
+    return bool(KERNEL_META_RE.match(pkg or "")) or bool(re.match(r"^linux-image-\d", pkg or ""))
+
+
+def running_kernel() -> str:
+    rc, out = run(["uname", "-r"], 10)
+    return out.strip() if rc == 0 else ""
+
+
+def installed_kernels() -> list:
+    """Kernels still installed on this machine (bootable without any download), newest first. Each:
+    {package, version, release, running: bool, vmlinuz: bool}. `release` is what GRUB boots, e.g. 5.15.0-185-generic."""
+    rc, txt = run(["dpkg-query", "-W", "-f=${Package}\\t${Version}\\t${db:Status-Abbrev}\\n", "linux-image-*"], 60)
+    if rc != 0:
+        return []
+    run_rel = running_kernel()
+    out = []
+    for line in txt.splitlines():
+        q = line.split("\t")
+        if len(q) < 3 or not q[2].strip().startswith("ii"):
+            continue
+        m = re.match(r"^linux-image-(\d[\w.+-]*)$", q[0])
+        if not m:                                                        # skip the meta (linux-image-generic) itself
+            continue
+        rel = m.group(1)
+        out.append({"package": q[0], "version": q[1], "release": rel,
+                    "running": rel == run_rel, "vmlinuz": os.path.exists(f"/boot/vmlinuz-{rel}")})
+    out.sort(key=cmp_to_key(lambda x, y: (1 if dpkg_vercompare(x["version"], "lt", y["version"]) else -1)))
+    return out
+
+
+def grub_cfg_path() -> Optional[str]:
+    for p in ("/boot/grub/grub.cfg", "/boot/grub2/grub.cfg", "/boot/efi/EFI/grub.cfg"):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def grub_kernel_target(release: str, cfg_path: Optional[str] = None) -> Optional[str]:
+    """The `grub-reboot` target for an installed kernel: the "<advanced-index>>&<entry-index>" path into the
+    'Advanced options' submenu, parsed from grub.cfg. None if it cannot be found."""
+    cfg_path = cfg_path or grub_cfg_path()
+    if not cfg_path:
+        return None
+    try:
+        with open(cfg_path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return None
+    needle = f"with linux {release}".lower()
+    top, adv_idx, sub, depth, in_adv = -1, None, -1, 0, False
+    for line in lines:
+        s = line.strip().lower()
+        if depth == 0 and (s.startswith("menuentry ") or s.startswith("submenu ")):
+            top += 1
+            if s.startswith("submenu ") and "advanced options" in s:
+                in_adv, adv_idx, sub = True, top, -1
+        elif depth == 1 and in_adv and (s.startswith("menuentry ") or s.startswith("submenu ")):
+            sub += 1
+            if needle in s and "recovery" not in s:
+                return f"{adv_idx}>{sub}"
+        depth += line.count("{") - line.count("}")
+        if in_adv and depth <= 0:
+            in_adv = False
+    return None
+
+
+def set_boot_kernel(release: str) -> tuple[bool, str]:
+    """One-time boot of an installed kernel on the next reboot (GRUB). ("ok", detail) or (False, why)."""
+    if not os.path.exists(f"/boot/vmlinuz-{release}"):
+        return False, f"kernel {release} is not installed on this machine (/boot/vmlinuz-{release} is missing)"
+    target = grub_kernel_target(release)
+    for tool in ("grub-reboot", "grub2-reboot"):
+        if shutil.which(tool):
+            if target is None:
+                return False, "could not find the kernel's entry in grub.cfg to select it"
+            rc, out = run([tool, target], 60)
+            if rc == 0:
+                return True, f"GRUB will boot {release} on the next reboot (entry {target}, one-time via {tool})"
+            return False, f"{tool} {target} failed: {out.strip()[-200:]}"
+    return False, "no grub-reboot / grub2-reboot on this machine to select the kernel"
 
 
 # ── OS upgrade ──────────────────────────────────────────────────────────────
@@ -2007,7 +2194,10 @@ def cmd_install(args: dict) -> dict:
 
 def cmd_rollback(args: dict) -> dict:
     a = args or {}
-    if not (a.get("kb") or a.get("transaction_id") or a.get("package")):
+    if a.get("action") == "boot_kernel":
+        if not a.get("kernel"):
+            return {"success": False, "error": "kernel (the installed release to boot) is required for action boot_kernel"}
+    elif not (a.get("kb") or a.get("transaction_id") or a.get("package")):
         return {"success": False, "error": "kb (Windows), transaction_id (dnf / yum) or package (apt) is required"}
     pc = prechecks("rollback")
     if pc["blocking"]:

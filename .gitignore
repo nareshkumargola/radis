@@ -232,3 +232,7 @@ src/binaries/releases/
 src/saas-logs/
 agent-store/
 license/
+
+# agent version baked in at build time (generated from root VERSION)
+agent/_version_baked.py
+_version_baked.py

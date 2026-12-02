@@ -83,7 +83,7 @@ async def _accounts_none(db=None):
 
 
 def _via(fn):
-    async def send_with(a, to, subject, body):
+    async def send_with(a, to, subject, body, html=None):
         return await fn(to, subject, body)
     return send_with
 
@@ -141,7 +141,7 @@ def test_forgot_password_checks_the_account_and_never_says_sent_for_an_unsent_ma
         on, off = f"on.{tag}@r9251.test", f"off.{tag}@r9251.test"
         sent, fail = [], {"why": None}
 
-        async def send(to, subject, body):
+        async def send(to, subject, body, html=None):
             if fail["why"]:
                 raise RuntimeError(fail["why"])
             sent.append((to, subject, body))
@@ -201,7 +201,7 @@ def test_trial_signup_is_open_on_a_new_installation_and_a_trial_account_can_rese
     monkeypatch.setattr(settings, "public_base_url", "http://radis.test:8000")
     mails = []
 
-    async def send_mail(to, subject, body):
+    async def send_mail(to, subject, body, html=None):
         mails.append((to, subject, body))
         return None
 

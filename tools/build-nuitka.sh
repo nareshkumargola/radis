@@ -1,67 +1,61 @@
 #!/usr/bin/env bash
-# Compile the RADIS application into a NATIVE binary with Nuitka, so the shipped image contains no readable
-# Python source of the business logic. Run inside the build container (see Dockerfile.nuitka), from the repo root.
-#
-#   SRC=src tools/build-nuitka.sh <output-dir>
-#
-# Produces <output-dir>/radis_main.dist/ : a self-contained folder with `radis_main.bin` (the entry point) and
-# every app + dependency module as native code. There are NO .py of the app's own packages in it.
-#
-# Notes:
-#   * This is CPU- and RAM-heavy and slow (tens of minutes). It is the price of a fully compiled binary.
-#   * Data that stays readable on purpose (agent binaries, install scripts, the built UI, DB migrations) is NOT
-#     compiled - it is copied into the runtime image by Dockerfile.nuitka and found via RADIS_SRC_DIR/RADIS_APP_ROOT.
-set -euo pipefail
-OUT="${1:?usage: build-nuitka.sh <output-dir>}"
+# Compile ONLY the RADIS application to native code, IN PLACE, and strip the source. Each top-level app package is
+# compiled to a single native .so with Nuitka's module mode; third-party libraries are left as normal installed
+# packages (they are open source - only YOUR code is hidden). This is far faster and far lighter than a full
+# standalone build: it compiles ~40 of your packages, not your whole dependency tree, so it finishes in minutes
+# and does not thrash memory. The app still runs under the normal Python interpreter (uvicorn main:app).
+set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${SRC:-src}"
+log(){ printf ">> %s\n" "$*"; }
+die(){ printf "[ERROR] %s\n" "$*" >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || die "python3 required"
+python3 -c "import nuitka" 2>/dev/null || die "Nuitka not installed (pip install nuitka)"
+
 cd "$HERE/$SRC"
-OUT_ABS="$(mkdir -p "$OUT" && cd "$OUT" && pwd)"
+BUILD="$(mktemp -d)"
+JOBS="${NUITKA_JOBS:-$(nproc)}"
+# data / dev-only dirs are NOT compiled: scripts+downloadables+binaries ship as served data (their dev .py are
+# removed below). tests are not shipped at all.
+SKIP_RE='^(tests|__pycache__|binaries|downloadables|scripts)$'
+compiled=0
 
-command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
-python3 -c "import nuitka" 2>/dev/null || { echo "Nuitka is not installed (pip install nuitka)" >&2; exit 1; }
+_nuitka_module() {   # $1 = target (package dir or file.py); $2 = package name for data include (empty for a file)
+    python3 -m nuitka --module "$1" ${2:+--include-package="$2"} ${2:+--include-package-data="$2"} \
+        --output-dir="$BUILD" --no-pyi-file --remove-output --lto=no --quiet --jobs="$JOBS" \
+        >/dev/null 2>"$BUILD/err"
+}
 
-# every importable package under src/ becomes an explicit include, so modules reached only by string/importlib are
-# compiled in too. Only pure-data dirs (agent binaries, 3rd-party downloads) and tests are skipped. `scripts` IS
-# compiled because it holds importable modules (e.g. apm_ingest_check); its served .sh/.ps1 are shipped as data by
-# Dockerfile.nuitka.
-SKIP_RE='^(tests|__pycache__|binaries|downloadables)$'
-INCLUDES=()
+rm -rf tests __pycache__ 2>/dev/null || true   # never ship tests
+
+log "Compiling the application to native .so (packages, in place). Jobs: $JOBS."
 for d in */; do
     name="${d%/}"
     [[ "$name" =~ $SKIP_RE ]] && continue
-    # include as a package when it has sources (namespace packages included: Nuitka handles the missing __init__)
-    if ls "$name"/*.py >/dev/null 2>&1 || [ -f "$name/__init__.py" ]; then
-        INCLUDES+=( "--include-package=$name" )
-        # bundle the package's own data files (e.g. rule_based/sigma_rules/*.yml) so __file__-relative reads work
-        INCLUDES+=( "--include-package-data=$name" )
-    fi
+    # a package to compile = any top-level dir that contains .py anywhere inside (incl. nested namespace packages
+    # like api/v1/*.py with no __init__.py). --include-package pulls in every submodule.
+    [ -n "$(find "$name" -name '*.py' -print -quit 2>/dev/null)" ] || continue
+    log "  package $name"
+    _nuitka_module "$name" "$name" && ls "$BUILD/$name".*.so >/dev/null 2>&1 \
+        || die "could not compile package '$name': $(tail -3 "$BUILD/err" 2>/dev/null)"
+    rm -rf "$name"
+    cp "$BUILD/$name".*.so .
+    compiled=$((compiled+1))
 done
-# top-level modules that live directly under src/ (main.py etc.), excluding the entry point itself
+# top-level modules under src/ (main.py, radis_main.py, etc.)
 for f in *.py; do
-    [ "$f" = "radis_main.py" ] && continue
-    INCLUDES+=( "--include-module=${f%.py}" )
+    mod="${f%.py}"
+    _nuitka_module "$f" "" && ls "$BUILD/$mod".*.so >/dev/null 2>&1 \
+        || die "could not compile module '$f': $(tail -3 "$BUILD/err" 2>/dev/null)"
+    cp "$BUILD/$mod".*.so .; rm -f "$f"
+    compiled=$((compiled+1))
 done
 
-# third-party packages that are commonly pulled in only dynamically, so Nuitka would otherwise miss them
-DYN=( uvicorn sqlalchemy asyncpg passlib jose email_validator dateutil multipart anyio httptools websockets
-      watchfiles click h11 greenlet )
-for p in "${DYN[@]}"; do python3 -c "import $p" 2>/dev/null && INCLUDES+=( "--include-package=$p" ) || true; done
+# strip the remaining dev/helper .py from the data dirs (served files are .sh/.ps1/binaries, kept)
+find scripts downloadables binaries -name '*.py' -delete 2>/dev/null || true
+rm -rf "$BUILD"
 
-JOBS="${NUITKA_JOBS:-$(nproc)}"
-echo ">> Nuitka: compiling radis_main.py (+ $(printf '%s\n' "${INCLUDES[@]}" | grep -c include-package) packages) with $JOBS jobs..."
-echo ">> This is slow and memory-hungry; let it run."
-
-exec python3 -m nuitka \
-    --standalone \
-    --assume-yes-for-downloads \
-    --no-pyi-file \
-    --remove-output \
-    --follow-imports \
-    --nofollow-import-to="*.tests" \
-    --nofollow-import-to="pytest" \
-    --python-flag=-O \
-    --jobs="$JOBS" \
-    "${INCLUDES[@]}" \
-    --output-dir="$OUT_ABS" \
-    radis_main.py
+rem="$(find . -name '*.py' | wc -l | tr -d '[:space:]')"
+log "Compiled $compiled application modules to native .so. Readable .py remaining under src: $rem."
+[ "$compiled" -gt 0 ] || die "nothing compiled - check the Nuitka install"
+[ "$rem" -eq 0 ] || { echo "[ERROR] $rem readable .py still under src after compile:" >&2; find . -name '*.py' >&2; exit 1; }

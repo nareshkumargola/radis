@@ -154,10 +154,15 @@ def validate_params(kind: str, p: dict) -> dict:
             raise ValueError("pick at least one KB / package")
         out.update({"scope": scope, "items": items[:500]})
     elif kind == "rollback":
-        for k in ("kb", "transaction_id", "package", "title"):
+        for k in ("kb", "transaction_id", "package", "title", "version", "kernel", "action"):
             if p.get(k) not in (None, ""):
                 out[k] = p[k] if k == "transaction_id" else str(p[k])[:300]
-        if not (out.get("kb") or out.get("transaction_id") is not None or out.get("package")):
+        if out.get("action") not in (None, "boot_kernel"):
+            raise ValueError("action must be boot_kernel (or omitted)")
+        if out.get("action") == "boot_kernel":
+            if not out.get("kernel"):
+                raise ValueError("booting a kernel needs the kernel release to boot")
+        elif not (out.get("kb") or out.get("transaction_id") is not None or out.get("package")):
             raise ValueError("kb (Windows), transaction_id (dnf / yum) or package (apt) is required")
     elif kind in ("os_check", "os_upgrade"):
         method = p.get("method") or "auto"
@@ -329,7 +334,7 @@ def job_args(job: PatchJobs, batch: PatchJobBatches) -> dict:
     if job.kind == "install":
         a.update({"scope": p.get("scope") or "security", "items": p.get("items") or []})
     elif job.kind == "rollback":
-        for k in ("kb", "transaction_id", "package", "title"):
+        for k in ("kb", "transaction_id", "package", "title", "version", "kernel", "action"):
             if p.get(k) not in (None, ""):
                 a[k] = p[k]
     else:

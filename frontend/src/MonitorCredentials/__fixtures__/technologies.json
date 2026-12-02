@@ -7,6 +7,32 @@
    ],
    "fields": [
     {
+     "column": null,
+     "default": "self_managed",
+     "help": "DBCS: the database host / service from the DBCS console. RDS: the RDS endpoint as the host and the DB name as the service name; log in as the RDS master user (SYS is not available on RDS).",
+     "key": "deployment",
+     "label": "Deployment",
+     "options": [
+      {
+       "label": "Self-managed / on-prem / EC2",
+       "value": "self_managed"
+      },
+      {
+       "label": "Oracle Cloud DBCS",
+       "value": "oracle_dbcs"
+      },
+      {
+       "label": "AWS RDS for Oracle",
+       "value": "aws_rds"
+      }
+     ],
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "select"
+    },
+    {
      "column": "host",
      "default": "127.0.0.1",
      "help": "As seen from the agent machine (127.0.0.1 when the service runs on the same machine).",
@@ -211,8 +237,22 @@
     "title": "Minimum grants",
     "where": "SQL*Plus as SYS (in the PDB: ALTER SESSION SET CONTAINER = <pdb>;)"
    },
+   "grants_by": {
+    "aws_rds": {
+     "lang": "sql",
+     "text": "CREATE USER {user} IDENTIFIED BY \"<password>\";\nGRANT CREATE SESSION TO {user};\nGRANT SELECT_CATALOG_ROLE TO {user};\n-- RDS blocks direct SYS.V_$ grants; SELECT_CATALOG_ROLE covers the health views.",
+     "title": "Minimum grants (AWS RDS for Oracle)",
+     "where": "SQL*Plus as the RDS master user (SYS is not available on RDS)"
+    },
+    "oracle_dbcs": {
+     "lang": "sql",
+     "text": "CREATE USER {user} IDENTIFIED BY \"<password>\";\nGRANT CREATE SESSION TO {user};\nGRANT SELECT_CATALOG_ROLE TO {user};",
+     "title": "Minimum grants (Oracle Cloud DBCS)",
+     "where": "SQL*Plus as SYS on the DBCS database (in a PDB: ALTER SESSION SET CONTAINER = <pdb>;)"
+    }
+   },
    "group": "Databases",
-   "help": "Health (tablespaces, sessions, waits, Data Guard) through the thin driver - no Oracle Client needed on the agent. Connect by service name (PDBs), SID, or a TNS alias from a tnsnames.ora / wallet folder on the agent.",
+   "help": "Health (tablespaces, sessions, waits, Data Guard) through the thin driver - no Oracle Client needed on the agent. Connect by service name (PDBs), SID, or a TNS alias from a tnsnames.ora / wallet folder on the agent. Oracle Cloud DBCS and AWS RDS for Oracle connect by service name to the cloud endpoint.",
    "inspector": true,
    "key": "oracle",
    "label": "Oracle Database"
@@ -223,6 +263,32 @@
     "postgresql"
    ],
    "fields": [
+    {
+     "column": null,
+     "default": "self_managed",
+     "help": "Aurora: use the cluster writer endpoint as the host (the reader endpoint for a read-only monitor). RDS / Aurora force TLS - set sslmode to require.",
+     "key": "deployment",
+     "label": "Deployment",
+     "options": [
+      {
+       "label": "Self-managed / on-prem / EC2",
+       "value": "self_managed"
+      },
+      {
+       "label": "AWS RDS for PostgreSQL",
+       "value": "aws_rds"
+      },
+      {
+       "label": "AWS Aurora PostgreSQL",
+       "value": "aws_aurora"
+      }
+     ],
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "select"
+    },
     {
      "column": "host",
      "default": "127.0.0.1",
@@ -291,7 +357,7 @@
     {
      "column": null,
      "default": "prefer",
-     "help": "Managed / cloud PostgreSQL usually needs require.",
+     "help": "Managed / cloud PostgreSQL (RDS, Aurora) usually needs require.",
      "key": "sslmode",
      "label": "sslmode",
      "options": [
@@ -364,8 +430,22 @@
     "title": "Minimum grants",
     "where": "psql as a superuser"
    },
+   "grants_by": {
+    "aws_aurora": {
+     "lang": "sql",
+     "text": "CREATE ROLE {user} LOGIN PASSWORD '<password>';\nGRANT pg_monitor TO {user};\nGRANT CONNECT ON DATABASE {dbname} TO {user};",
+     "title": "Minimum grants (AWS Aurora PostgreSQL)",
+     "where": "psql to the writer endpoint as the Aurora master user"
+    },
+    "aws_rds": {
+     "lang": "sql",
+     "text": "CREATE ROLE {user} LOGIN PASSWORD '<password>';\nGRANT pg_monitor TO {user};\nGRANT CONNECT ON DATABASE {dbname} TO {user};",
+     "title": "Minimum grants (AWS RDS for PostgreSQL)",
+     "where": "psql as the RDS master user (a member of rds_superuser)"
+    }
+   },
    "group": "Databases",
-   "help": "Connections, locks, replication, cache hit ratio, vacuum and bloat. pg_monitor lets the user read every session without being a superuser.",
+   "help": "Connections, locks, replication, cache hit ratio, vacuum and bloat. pg_monitor lets the user read every session without being a superuser. AWS Aurora PostgreSQL and RDS for PostgreSQL connect the same way - use the cluster writer endpoint and sslmode require.",
    "inspector": true,
    "key": "postgresql",
    "label": "PostgreSQL"
@@ -376,6 +456,32 @@
     "mysql"
    ],
    "fields": [
+    {
+     "column": null,
+     "default": "self_managed",
+     "help": "Aurora: use the cluster writer endpoint as the host (reader endpoint for a read-only monitor). RDS / Aurora force TLS - set TLS to Required.",
+     "key": "deployment",
+     "label": "Deployment",
+     "options": [
+      {
+       "label": "Self-managed / on-prem / EC2",
+       "value": "self_managed"
+      },
+      {
+       "label": "AWS RDS for MySQL",
+       "value": "aws_rds"
+      },
+      {
+       "label": "AWS Aurora MySQL",
+       "value": "aws_aurora"
+      }
+     ],
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "select"
+    },
     {
      "column": "host",
      "default": "127.0.0.1",
@@ -504,8 +610,22 @@
     "title": "Minimum grants",
     "where": "mysql -u root -p"
    },
+   "grants_by": {
+    "aws_aurora": {
+     "lang": "sql",
+     "text": "CREATE USER '{user}'@'%' IDENTIFIED BY '<password>';\nGRANT PROCESS, REPLICATION CLIENT ON *.* TO '{user}'@'%';\nGRANT SELECT ON performance_schema.* TO '{user}'@'%';",
+     "title": "Minimum grants (AWS Aurora MySQL)",
+     "where": "mysql -h <cluster writer endpoint> -u <master user> -p"
+    },
+    "aws_rds": {
+     "lang": "sql",
+     "text": "CREATE USER '{user}'@'%' IDENTIFIED BY '<password>';\nGRANT PROCESS, REPLICATION CLIENT ON *.* TO '{user}'@'%';\nGRANT SELECT ON performance_schema.* TO '{user}'@'%';",
+     "title": "Minimum grants (AWS RDS for MySQL)",
+     "where": "mysql -h <rds-endpoint> -u <master user> -p (SUPER is not available on RDS; these are enough)"
+    }
+   },
    "group": "Databases",
-   "help": "Connections, InnoDB buffer pool, replication and slow statements (performance_schema).",
+   "help": "Connections, InnoDB buffer pool, replication and slow statements (performance_schema). AWS Aurora MySQL and RDS for MySQL connect the same way - use the cluster writer endpoint with TLS required.",
    "inspector": true,
    "key": "mysql",
    "label": "MySQL"
@@ -516,6 +636,28 @@
     "mariadb"
    ],
    "fields": [
+    {
+     "column": null,
+     "default": "self_managed",
+     "help": "RDS: use the RDS endpoint as the host and set TLS to Required; grant as the RDS master user.",
+     "key": "deployment",
+     "label": "Deployment",
+     "options": [
+      {
+       "label": "Self-managed / on-prem / EC2",
+       "value": "self_managed"
+      },
+      {
+       "label": "AWS RDS for MariaDB",
+       "value": "aws_rds"
+      }
+     ],
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "select"
+    },
     {
      "column": "host",
      "default": "127.0.0.1",
@@ -645,7 +787,7 @@
     "where": "mariadb -u root -p"
    },
    "group": "Databases",
-   "help": "Same health points as MySQL. On MariaDB 10.5+ REPLICATION CLIENT is called BINLOG MONITOR (either works).",
+   "help": "Same health points as MySQL. On MariaDB 10.5+ REPLICATION CLIENT is called BINLOG MONITOR (either works). AWS RDS for MariaDB connects the same way - use the RDS endpoint with TLS required.",
    "inspector": true,
    "key": "mariadb",
    "label": "MariaDB"
@@ -937,6 +1079,170 @@
    "inspector": true,
    "key": "redis",
    "label": "Redis"
+  },
+  {
+   "category": "databases",
+   "engines": [
+    "sqlserver",
+    "mssql"
+   ],
+   "fields": [
+    {
+     "column": null,
+     "default": "self_managed",
+     "help": "RDS: the RDS endpoint as the host, the RDS master login for the grants below. Managed instances force encryption - tick Encrypt connection.",
+     "key": "deployment",
+     "label": "Deployment",
+     "options": [
+      {
+       "label": "Self-managed / on-prem / EC2",
+       "value": "self_managed"
+      },
+      {
+       "label": "AWS RDS for SQL Server",
+       "value": "aws_rds"
+      },
+      {
+       "label": "Azure SQL Managed Instance",
+       "value": "azure_mi"
+      }
+     ],
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "select"
+    },
+    {
+     "column": "host",
+     "default": "127.0.0.1",
+     "help": "As seen from the agent machine (127.0.0.1 when the service runs on the same machine).",
+     "key": "host",
+     "label": "Host",
+     "options": null,
+     "placeholder": null,
+     "required": true,
+     "secret": false,
+     "show_if": null,
+     "type": "text"
+    },
+    {
+     "column": "port",
+     "default": 1433,
+     "help": null,
+     "key": "port",
+     "label": "Port",
+     "options": null,
+     "placeholder": null,
+     "required": true,
+     "secret": false,
+     "show_if": null,
+     "type": "number"
+    },
+    {
+     "column": null,
+     "default": null,
+     "help": "A named instance reached through the SQL Browser (host\\instance); leave blank to connect by port.",
+     "key": "instance",
+     "label": "Named instance (optional)",
+     "options": null,
+     "placeholder": "SQLEXPRESS",
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "text"
+    },
+    {
+     "column": "dbname",
+     "default": null,
+     "help": "Only checked for access; the monitor reads the server-wide figures.",
+     "key": "dbname",
+     "label": "Database (optional)",
+     "options": null,
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "text"
+    },
+    {
+     "column": "user_name",
+     "default": null,
+     "help": null,
+     "key": "user_name",
+     "label": "User",
+     "options": null,
+     "placeholder": "mon",
+     "required": true,
+     "secret": false,
+     "show_if": null,
+     "type": "text"
+    },
+    {
+     "column": null,
+     "default": null,
+     "help": "Stored encrypted; never shown again. Leave blank when editing to keep the saved one.",
+     "key": "password",
+     "label": "Password",
+     "options": null,
+     "placeholder": null,
+     "required": false,
+     "secret": true,
+     "show_if": null,
+     "type": "password"
+    },
+    {
+     "column": null,
+     "default": false,
+     "help": "Amazon RDS and Azure SQL force encryption; pymssql negotiates it with the server.",
+     "key": "encrypt",
+     "label": "Encrypt the connection with TLS",
+     "options": null,
+     "placeholder": null,
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "checkbox"
+    },
+    {
+     "column": null,
+     "default": null,
+     "help": "How this monitor is listed under the agent (letters, digits, . _ - @ :). Unique per agent. Blank: the Oracle service / SID, else technology-host.",
+     "key": "name",
+     "label": "Monitor name",
+     "options": null,
+     "placeholder": "generated when left blank",
+     "required": false,
+     "secret": false,
+     "show_if": null,
+     "type": "text"
+    }
+   ],
+   "grants": {
+    "lang": "sql",
+    "text": "CREATE LOGIN {user} WITH PASSWORD = '<password>';\nGRANT VIEW SERVER STATE TO {user};      -- sessions, waits, blocking, I/O\nGRANT VIEW ANY DEFINITION TO {user};    -- database sizes and objects\n-- optional, for a per-database access check:\n-- USE <database>;\n-- CREATE USER {user} FOR LOGIN {user};",
+    "title": "Minimum grants",
+    "where": "sqlcmd / SSMS as a sysadmin, in the master database"
+   },
+   "grants_by": {
+    "aws_rds": {
+     "lang": "sql",
+     "text": "CREATE LOGIN {user} WITH PASSWORD = '<password>';\nGRANT VIEW SERVER STATE TO {user};\nGRANT VIEW ANY DEFINITION TO {user};",
+     "title": "Minimum grants (AWS RDS for SQL Server)",
+     "where": "sqlcmd / SSMS as the RDS master login, in the master database"
+    },
+    "azure_mi": {
+     "lang": "sql",
+     "text": "CREATE LOGIN {user} WITH PASSWORD = '<password>';\nGRANT VIEW SERVER STATE TO {user};\nGRANT VIEW ANY DEFINITION TO {user};",
+     "title": "Minimum grants (Azure SQL Managed Instance)",
+     "where": "sqlcmd / SSMS as a server admin, in the master database"
+    }
+   },
+   "group": "Databases",
+   "help": "Sessions, waits, blocking, buffer-cache hit ratio and page life expectancy, I/O stalls, tempdb, last backups, Always On availability groups and database sizes (pymssql - no SQL Server client needed on the agent). Self-managed (Windows / Linux / EC2), AWS RDS for SQL Server and Azure SQL Managed Instance. SQL authentication only (a Windows-auth login is not reachable from a Linux agent).",
+   "inspector": true,
+   "key": "sqlserver",
+   "label": "Microsoft SQL Server"
   },
   {
    "category": "app_servers",

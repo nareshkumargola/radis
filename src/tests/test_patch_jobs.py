@@ -82,6 +82,13 @@ def test_validate_params():
             S.validate_params(kind, raw)
         assert msg in str(e.value)
     assert S.validate_params("rollback", {"transaction_id": 12})["transaction_id"] == 12
+    # v9.38.x — roll back an apt package to a chosen version, and boot an installed older kernel
+    assert S.validate_params("rollback", {"package": "openssl", "version": "3.0.13-0ubuntu3"})["version"] == "3.0.13-0ubuntu3"
+    assert S.validate_params("rollback", {"action": "boot_kernel", "kernel": "5.15.0-185-generic"})["kernel"] == "5.15.0-185-generic"
+    for raw, msg in (({"action": "boot_kernel"}, "kernel release"), ({"action": "nope", "package": "x"}, "action must be")):
+        with pytest.raises(ValueError) as e:
+            S.validate_params("rollback", raw)
+        assert msg in str(e.value)
 
 
 # ═════════════════════════════ DB fixtures ════════════════════════════════════

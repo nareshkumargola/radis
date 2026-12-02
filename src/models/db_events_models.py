@@ -166,7 +166,26 @@ class RedisDbEvents(DbEventCommon, Base):
     health_summary = Column(JSONB)
 
 
-class MongoDbEvents(DbEventCommon, Base):    
+class SqlServerDbEvents(DbEventCommon, Base):
+    __tablename__ = "sqlserver_db_events"
+    # sections (match agent/schema/sqlserver_db_event.py SQLSERVER_SECTIONS)
+    basic_connectivity = Column(JSONB)
+    database_size = Column(JSONB)
+    active_connections = Column(JSONB)
+    locks_blocking = Column(JSONB)
+    wait_stats = Column(JSONB)
+    buffer_cache = Column(JSONB)
+    io_stalls = Column(JSONB)
+    always_on = Column(JSONB)
+    replication = Column(JSONB)                 # normalised primary / DR (Always On) state
+    tempdb = Column(JSONB)
+    backups = Column(JSONB)
+    top_queries = Column(JSONB)
+    system_resources = Column(JSONB)
+    health_summary = Column(JSONB)
+
+
+class MongoDbEvents(DbEventCommon, Base):
     __tablename__ = "mongo_db_events"
     connectivity_version = Column(JSONB)
     database_sizes = Column(JSONB)

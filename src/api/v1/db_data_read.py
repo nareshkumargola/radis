@@ -9,7 +9,7 @@ from models.web_server_events_model import WebServerEvents
 from models.appserver_events_model import AppServerEvents
 from db.db import get_async_db
 from models.db_events_models import (
-    PostgresDbEvents, MysqlDbEvents, OracleDbEvents, RedisDbEvents, MongoDbEvents,
+    PostgresDbEvents, MysqlDbEvents, OracleDbEvents, RedisDbEvents, MongoDbEvents, SqlServerDbEvents,
 )
 try:
     from models.credential_model import CredentialStorage
@@ -30,13 +30,15 @@ router = APIRouter(prefix="/api/db", tags=["db-data"])
 
 ENGINE_MODEL = {"postgresql": PostgresDbEvents, "mysql": MysqlDbEvents, "mariadb": MysqlDbEvents,
                 "oracle": OracleDbEvents, "redis": RedisDbEvents, "mongodb": MongoDbEvents,
+                "sqlserver": SqlServerDbEvents,
                 "apache": WebServerEvents, "httpd": WebServerEvents, "nginx": WebServerEvents,
                 "wildfly": AppServerEvents, "jboss": AppServerEvents, "tomcat": AppServerEvents,
                 "weblogic": AppServerEvents}          # v9.6.7: the WebLogic inspector (v9.1) stores here; its page said "unknown engine"
 ALIASES = {"wls": "weblogic", "oracle-weblogic": "weblogic", "postgres": "postgresql", "postgre": "postgresql", "pg": "postgresql",
-           "psql": "postgresql", "mongo": "mongodb", "maria": "mariadb"}
+           "psql": "postgresql", "mongo": "mongodb", "maria": "mariadb", "mssql": "sqlserver", "sql_server": "sqlserver"}
 UNIQUE = [("postgresql", PostgresDbEvents), ("mysql", MysqlDbEvents), ("oracle", OracleDbEvents),
-          ("redis", RedisDbEvents), ("mongodb", MongoDbEvents),("apache",WebServerEvents), ("nginx", WebServerEvents ), ("wildfly",AppServerEvents)]
+          ("redis", RedisDbEvents), ("mongodb", MongoDbEvents), ("sqlserver", SqlServerDbEvents),
+          ("apache",WebServerEvents), ("nginx", WebServerEvents ), ("wildfly",AppServerEvents)]
 
 
 def _canon(engine):

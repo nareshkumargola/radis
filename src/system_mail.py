@@ -16,6 +16,7 @@ import os
 import smtplib
 import socket
 import ssl
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate, make_msgid
 from typing import Optional
@@ -130,8 +131,13 @@ def _smtp_once(a: dict, port: int, security: str, msg) -> None:
         s.send_message(msg)
 
 
-def _smtp_send(a: dict, to: str, subject: str, body: str) -> None:
-    msg = MIMEText(body, "plain", "utf-8")
+def _smtp_send(a: dict, to: str, subject: str, body: str, html: Optional[str] = None) -> None:
+    if html:
+        msg = MIMEMultipart("alternative")       # plain + HTML; clients pick the best they render
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+        msg.attach(MIMEText(html, "html", "utf-8"))
+    else:
+        msg = MIMEText(body, "plain", "utf-8")
     msg["Subject"], msg["From"], msg["To"] = subject, a["sender"], to
     msg["Date"], msg["Message-ID"] = formatdate(localtime=False), make_msgid(domain=(a["sender"].split("@")[-1] or "radis.local").strip("> "))
     try:
@@ -145,13 +151,17 @@ def _smtp_send(a: dict, to: str, subject: str, body: str) -> None:
         _smtp_once(a, 465, "ssl", msg)
 
 
-async def send_with(a: dict, to: str, subject: str, body: str) -> None:
-    """One account, one mail. Raises with the mail server's own answer."""
+async def send_with(a: dict, to: str, subject: str, body: str, html: Optional[str] = None) -> None:
+    """One account, one mail. Raises with the mail server's own answer. `html`, when given, is sent as a branded
+    HTML body with the plain `body` as the fallback."""
     if a["kind"] == "outlook365":
         import channel_providers as providers
-        await providers.send_outlook365(a["creds"], to, subject, body)
+        if html:
+            await providers.send_outlook365_html(a["creds"], to, subject, html)
+        else:
+            await providers.send_outlook365(a["creds"], to, subject, body)
     else:
-        await asyncio.to_thread(_smtp_send, a, to, subject, body)
+        await asyncio.to_thread(_smtp_send, a, to, subject, body, html)
 
 
 def explain(e: Exception) -> str:
@@ -178,15 +188,16 @@ def explain(e: Exception) -> str:
     return f"{hint} [{raw}]"
 
 
-async def send(to: str, subject: str, body: str, db=None) -> Optional[str]:
-    """None when one of the accounts sent the mail; else why none did (every account tried, each with its reason)."""
+async def send(to: str, subject: str, body: str, html: Optional[str] = None, db=None) -> Optional[str]:
+    """None when one of the accounts sent the mail; else why none did (every account tried, each with its reason).
+    `html`, when given, is sent as a branded HTML body with the plain `body` as the fallback."""
     accs = await accounts(db)
     if not accs:
         return NO_ACCOUNT
     errors = []
     for a in accs:
         try:
-            await send_with(a, to, subject, body)
+            await send_with(a, to, subject, body, html)
             if errors:
                 print(f"[mail] sent to {to} with {a['label']} after: {' | '.join(errors)}")
             return None

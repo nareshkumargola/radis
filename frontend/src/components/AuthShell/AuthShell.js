@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { LuCheck } from "react-icons/lu";
 
 import ThemeToggle from "../../theme/ThemeToggle";
+import BrandLogo from "../BrandLogo/BrandLogo";
 import "./AuthShell.css";
 
 /* v9.25.1 - the frame of every page a person sees before they are signed in: sign in, forgot password and the
@@ -39,7 +40,10 @@ export default function AuthShell({ side = "signin", journey = 0, days = 30, nav
   return (
     <div className="auth-page">
       <aside className="auth-side" aria-label="About RADIS">
-        <Link className="auth-mark" to="/app/login">RADIS</Link>
+        <div className="auth-brandrow">
+          <Link className="auth-mark" to="/app/login" aria-label="RADIS home"><BrandLogo size={42} onDark /></Link>
+          <span className="auth-allatone" aria-label="Allatone"><img src="/allatone-logo.png" alt="Allatone" /></span>
+        </div>
         {side === "trial" ? (
           <div className="auth-pitch">
             <p className="auth-kicker">{days}-day trial</p>
@@ -62,7 +66,10 @@ export default function AuthShell({ side = "signin", journey = 0, days = 30, nav
       </aside>
       <div className="auth-main">
         <div className="auth-top">
-          <Link className="auth-mark auth-mark-small" to="/app/login">RADIS</Link>
+          <span className="auth-top-brand">
+            <Link className="auth-mark-small" to="/app/login" aria-label="RADIS home"><BrandLogo size={34} /></Link>
+            <span className="auth-allatone sm" aria-label="Allatone"><img src="/allatone-logo.png" alt="Allatone" /></span>
+          </span>
           <div className="auth-nav">{nav}<ThemeToggle /></div>
         </div>
         <main className={`auth-body${wide ? " wide" : ""}`}>{children}</main>

@@ -16,7 +16,10 @@ export const THEME_KEY = "phi-theme";
  * so every screen follows it without per-page work.
  */
 export const THEMES = ["light", "dark", "zg"];
-export const THEME_LABELS = { light: "Light", dark: "Dark", zg: "Zero Gravity" };
+export const THEME_LABELS = { light: "Light", dark: "Dark", zg: "Cyber" };
+
+/** With no stored choice the app opens in the cybersecurity theme. */
+export const DEFAULT_THEME = "zg";
 
 /** Is the theme a dark one (charts etc. pick dark palettes)? */
 export function isDarkTheme(theme) {
@@ -42,9 +45,9 @@ export function systemTheme() {
     : "light";
 }
 
-/** What is actually on screen. */
+/** What is actually on screen. Defaults to the cyber theme when nothing is stored. */
 export function resolveTheme() {
-  return readStoredTheme() || systemTheme();
+  return readStoredTheme() || DEFAULT_THEME;
 }
 
 /**

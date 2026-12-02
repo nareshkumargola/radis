@@ -260,13 +260,22 @@ class ResetPasswordRequest(BaseModel):
     newPassword: str = Field(..., min_length=1, max_length=128)
 
 
-def _reset_mail(code: str) -> tuple[str, str]:
-    return (f"Your {settings.app_name} password reset code",
-            f"Someone asked to reset the password for this {settings.app_name} account.\n\n"
+def _reset_mail(code: str) -> tuple[str, str, str]:
+    subject = f"Your {settings.app_name} password reset code"
+    body = (f"Someone asked to reset the password for this {settings.app_name} account.\n\n"
             f"Your verification code is: {code}\n\n"
             f"It is valid for {RESET_TTL_MINUTES} minutes and can be used once. Enter it on the "
             f"password-reset page to choose a new password.\n\n"
             f"If you did not ask for this, you can ignore this email - your password has not changed.\n")
+    import mailbrand
+    html = mailbrand.html_email(
+        title="Reset your password",
+        intro=f"Someone asked to reset the password for this {settings.app_name} account. Enter the code below on the password-reset page to choose a new password.",
+        code=code,
+        details=[f"The code is valid for {RESET_TTL_MINUTES} minutes and can be used once."],
+        note="If you did not ask for this, you can ignore this email — your password has not been changed.",
+        footer=mailbrand.operator())
+    return (subject, body, html)
 
 
 def _hide_unknown() -> bool:
@@ -277,7 +286,7 @@ def _hide_unknown() -> bool:
 async def _send_reset_mail(to: str, code: str) -> Optional[str]:
     """Sends the code. None when sent; else the reason (written to the audit log; the page gets a plain sentence).
     A customer's RADIS (SaaS mode) holds no mail account: it asks the operator's server to send the mail."""
-    subject, body = _reset_mail(code)
+    subject, body, html = _reset_mail(code)
     try:
         if settings.is_tenant:
             import httpx
@@ -289,7 +298,7 @@ async def _send_reset_mail(to: str, code: str) -> Optional[str]:
                 return f"the operator's server answered {r.status_code}: {r.text[:200]}"
             return (r.json().get("data") or {}).get("error")
         import system_mail
-        err = await system_mail.send(to, subject, body)        # v9.25.2: .env accounts, then the console's senders
+        err = await system_mail.send(to, subject, body, html)  # v9.25.2/9.38.6: .env accounts, then console senders; branded HTML
         return ("no system mail account configured - " + err) if err == system_mail.NO_ACCOUNT else err
     except Exception as e:  # noqa: BLE001
         return f"{type(e).__name__}: {str(e)[:200]}"

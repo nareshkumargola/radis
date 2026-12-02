@@ -1,62 +1,43 @@
-# RADIS - FULLY COMPILED image. The application is compiled to a native binary with Nuitka; the runtime image
-# carries NO readable Python source of the business logic, only the native binary plus data that is meant to stay
-# readable (agent binaries, install scripts, the built UI, Sigma rule packs). Build is slow and RAM-heavy.
+# RADIS — COMPILED image. Same as the normal image, but your application packages are compiled to native .so and
+# the Python source is stripped, so the running container holds no readable backend code. Third-party libraries
+# stay as normal installed packages (they are open source). The app still runs as `uvicorn main:app`.
 #
 #   docker build -f Dockerfile.nuitka -t sentinel-application:latest .
 #
-# Data that stays readable on purpose is served by the app via RADIS_SRC_DIR / RADIS_APP_ROOT, not __file__, so it
-# lives in the image at fixed paths; package-internal data (e.g. Sigma rules) is bundled into the binary by Nuitka.
+# This compiles only YOUR ~40 packages (not the whole dependency tree), so it finishes in minutes and does not
+# thrash memory, unlike a full standalone build.
+ARG BUILD_FRONTEND=1
 
-# ── frontend stage: build the React UI from source (self-contained, no pre-built frontend/build needed) ─────────
-FROM node:20-alpine AS frontend
-WORKDIR /fe
+# ── build the React UI (self-contained; no pre-built frontend/build needed) ──────────────────────────────────
+FROM node:20-alpine AS frontend-src
+WORKDIR /app/frontend
 ENV GENERATE_SOURCEMAP=false CI=false
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build && test -f build/index.html
+ARG BUILD_FRONTEND
+RUN if [ "$BUILD_FRONTEND" = "0" ]; then test -d build || (echo "frontend/build missing" && exit 1); \
+    else npm ci --no-audit --no-fund && npm run build; fi && test -f build/index.html
 
-# ── build/compile stage ───────────────────────────────────────────────────────
-FROM python:3.12-slim AS build
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+# ── api ──────────────────────────────────────────────────────────────────────
+FROM python:3.12-slim AS api
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 SENTINEL_IN_DOCKER=1
 WORKDIR /app
 
-# Nuitka needs a C toolchain + patchelf (standalone) + ccache (faster repeat builds)
+# runtime libs + the C toolchain Nuitka needs to compile the app (gcc/g++/patchelf/ccache/python3-dev)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends gcc g++ patchelf ccache python3-dev libpq-dev \
+ && apt-get install -y --no-install-recommends gcc g++ patchelf ccache python3-dev libpq-dev curl \
  && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-# setuptools: some deps still import distutils under 3.12; nuitka: the compiler
-RUN pip install --upgrade pip && pip install --no-cache-dir setuptools "nuitka>=2.4" -r requirements.txt
+# optional headless Chromium for VAPT screenshots (~300MB; VAPT_BROWSER=0 to skip). Non-fatal.
+ARG VAPT_BROWSER=1
+RUN if [ "$VAPT_BROWSER" = "1" ]; then \
+      (apt-get update && apt-get install -y --no-install-recommends chromium fonts-dejavu-core && rm -rf /var/lib/apt/lists/*) \
+      || echo "WARNING: chromium not installed - VAPT browser checks disabled."; \
+    fi
+ENV VAPT_CHROMIUM_PATH=/usr/bin/chromium
 
-# the application source (compiled away) + the build script
-COPY src/ ./src
-COPY VERSION ./VERSION
-COPY tools/build-nuitka.sh ./tools/build-nuitka.sh
-
-# compile: produces /app/nuitka/radis_main.dist (native binary + all app/dep modules, no app .py)
-ARG NUITKA_JOBS
-RUN SRC=src NUITKA_JOBS="${NUITKA_JOBS:-$(nproc)}" bash tools/build-nuitka.sh /app/nuitka \
- && test -x /app/nuitka/radis_main.dist/radis_main.bin \
- && echo "OK: native binary built"
-
-# ── runtime stage (no app source) ─────────────────────────────────────────────
-FROM python:3.12-slim AS runtime
-ENV PYTHONUNBUFFERED=1 \
-    SENTINEL_IN_DOCKER=1 \
-    RADIS_APP_ROOT=/app \
-    RADIS_SRC_DIR=/app/src \
-    VAPT_CHROMIUM_PATH=/usr/bin/chromium
-WORKDIR /app
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates libpq5 \
- && rm -rf /var/lib/apt/lists/*
-
-# pg_dump for the self-backup (matched to the bundled PostgreSQL 16); non-fatal if the repo is unreachable
+# pg_dump for the self-backup, matched to the bundled PostgreSQL 16 (non-fatal if the repo is unreachable)
 ARG PG_CLIENT_MAJOR=16
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
  && install -d /usr/share/postgresql-common/pgdg \
  && if curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
     && . /etc/os-release \
@@ -67,45 +48,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
       && echo "WARNING: used distribution postgresql-client"; fi \
  && rm -rf /var/lib/apt/lists/*
 
-# optional headless Chromium for VAPT screenshots (non-fatal; set VAPT_BROWSER=0 to skip)
-ARG VAPT_BROWSER=1
-RUN if [ "$VAPT_BROWSER" = "1" ]; then \
-      (apt-get update && apt-get install -y --no-install-recommends chromium fonts-dejavu-core && rm -rf /var/lib/apt/lists/*) \
-      || echo "WARNING: chromium not installed - VAPT browser checks disabled."; \
-    fi
+# app dependencies + the Nuitka compiler (setuptools: some deps still import distutils on 3.12)
+COPY requirements.txt .
+RUN pip install --upgrade pip && pip install --no-cache-dir setuptools "nuitka>=2.4" -r requirements.txt
 
-# non-root runtime user
 RUN useradd --create-home --uid 10001 sentinel
 
-# the compiled application (native binary + compiled modules) - NO readable app .py
-COPY --from=build --chown=sentinel:sentinel /app/nuitka/radis_main.dist /app/radis.dist
+# the application source + the compile script, then COMPILE it to native .so in place and strip the source
+COPY src/ ./src
+COPY VERSION ./VERSION
+COPY tools/build-nuitka.sh ./tools/build-nuitka.sh
+ARG NUITKA_JOBS
+RUN SRC=src NUITKA_JOBS="${NUITKA_JOBS:-$(nproc)}" bash tools/build-nuitka.sh
+# guarantee: no readable backend .py remains under src/ (build-nuitka.sh already enforces this; double-check here)
+RUN n="$(find src -name '*.py' | wc -l)"; echo "readable backend .py left under src: $n"; [ "$n" -eq 0 ] || { echo "REFUSING: $n .py still readable"; find src -name '*.py'; exit 1; }
 
-# data that is meant to stay readable and is located via RADIS_SRC_DIR / RADIS_APP_ROOT (not __file__):
-#   src/scripts, src/binaries, src/downloadables  -> agent install scripts, agent binaries, 3rd-party downloads
-#   frontend/build                                -> the built console UI
-#   VERSION, gateway                              -> version string, WAF gateway package
-COPY --chown=sentinel:sentinel src/scripts /app/src/scripts
-COPY --chown=sentinel:sentinel src/binaries /app/src/binaries
-COPY --chown=sentinel:sentinel src/downloadables /app/src/downloadables
-# strip dev/test helper .py from the served dirs so NO readable backend Python ships. The served files are agent
-# installers (.sh/.ps1) and binaries; the only .py here are dev-only checks/utilities, not imported at runtime.
-RUN find /app/src/scripts /app/src/downloadables /app/src/binaries -name '*.py' -delete 2>/dev/null || true
-COPY --from=frontend --chown=sentinel:sentinel /fe/build /app/frontend/build
-COPY --chown=sentinel:sentinel VERSION /app/VERSION
-COPY --chown=sentinel:sentinel gateway /app/gateway
-
-# licensing: the vendor public key is embedded at build time (private key is never shipped)
+# licensing public key (private key never ships)
 ARG RADIS_LICENSE_PUBKEY=""
 ENV RADIS_LICENSE_PUBKEY=${RADIS_LICENSE_PUBKEY}
 
-RUN mkdir -p /app/data/agent-releases /app/data/backup-staging /app/hostcfg \
- && chown -R sentinel:sentinel /app/data /app/hostcfg /app/src/binaries
+# the rest: config + migrations + the distributable WAF gateway + the built UI
+COPY --chown=sentinel:sentinel VERSION ./VERSION
+COPY --chown=sentinel:sentinel alembic.ini ./alembic.ini
+COPY --chown=sentinel:sentinel alembic/ ./alembic
+COPY --chown=sentinel:sentinel gateway/ ./gateway
+COPY --from=frontend-src --chown=sentinel:sentinel /app/frontend/build ./frontend/build
+RUN chown -R sentinel:sentinel /app/src \
+ && mkdir -p /app/data/agent-releases /app/data/backup-staging /app/hostcfg && chown -R sentinel:sentinel /app/data /app/hostcfg
 
 USER sentinel
 WORKDIR /app/src
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD curl -fsS http://localhost:8000/api/health || exit 1
-
-# run the native binary (no python, no readable source)
-CMD ["/app/radis.dist/radis_main.bin"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

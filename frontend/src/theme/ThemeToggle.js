@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { LuMoon, LuSun, LuOrbit } from "react-icons/lu";
+import { LuMoon, LuSun, LuShield } from "react-icons/lu";
 
 import { applyTheme, readStoredTheme, resolveTheme, systemTheme, THEME_LABELS } from "./theme";
 import "./ThemeToggle.css";
@@ -42,7 +42,7 @@ export default function ThemeToggle({ className = "" }) {
   }, [next]);
 
   const label = `Switch to ${THEME_LABELS[next]} theme`;
-  const Icon = next === "dark" ? LuMoon : next === "zg" ? LuOrbit : LuSun;
+  const Icon = next === "dark" ? LuMoon : next === "zg" ? LuShield : LuSun;
 
   return (
     <button

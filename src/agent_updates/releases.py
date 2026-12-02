@@ -203,10 +203,18 @@ def sha256_file(path: str) -> str:
 
 
 def _source_version() -> Optional[str]:
-    """agent/version.py of the tree this server runs from (same checkout as the binary)."""
-    path = os.path.join(os.path.dirname(SRC_DIR), "agent", "version.py")
+    """The agent version this tree ships = the project release version (root VERSION file — one source of
+    truth for server + agent + release). Falls back to parsing agent/version.py for older checkouts."""
+    root = os.path.dirname(SRC_DIR)
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(os.path.join(root, "VERSION"), encoding="utf-8") as fh:
+            v = fh.read().strip()
+        if v:
+            return v
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(root, "agent", "version.py"), encoding="utf-8") as fh:
             m = re.search(r'AGENT_VERSION\s*=\s*"([^"]+)"', fh.read())
             return m.group(1) if m else None
     except OSError:

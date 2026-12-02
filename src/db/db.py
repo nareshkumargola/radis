@@ -11,7 +11,7 @@ from models.password_reset_model import PasswordResets  # noqa: F401  v9.21.1 se
 from models.agent_model import AgentGroups , Agents
 from models.event_model import AuthEvents , ProcessEvents , NetworkEvents , USBEvents , FileEvents
 from models.db_events_models import (
-    PostgresDbEvents, MysqlDbEvents, OracleDbEvents, RedisDbEvents, MongoDbEvents,
+    PostgresDbEvents, MysqlDbEvents, OracleDbEvents, RedisDbEvents, MongoDbEvents, SqlServerDbEvents,
 )
 from models.agent_model import AgentGroups , Agents , ServicesCredentials
 from models.fly_events_model import FlyEvents
@@ -20,6 +20,7 @@ from models.event_model import AuthEvents , ProcessEvents , NetworkEvents , USBE
 import json
 from datetime import datetime
 from models.appserver_events_model import AppServerEvents
+from models.retention_model import RetentionPolicy  # noqa: F401  v9.38.x per-feature data retention
 from models.security_alert_model import SecurityAlerts
 from models.audit_log_model import AuditLogs
 from models.user_dashboard_model import UserDashboards
@@ -221,6 +222,7 @@ CATEGORIES_TABLE_MAPPING = {
     "oracle_health":   OracleDbEvents,
     "redis_health":    RedisDbEvents,
     "mongodb_health":  MongoDbEvents,
+    "sqlserver_health": SqlServerDbEvents,
     "web_server_health": WebServerEvents,
     "fly_health" : FlyEvents,
     "resource" : CapacityMonitoringEvents,
@@ -318,7 +320,7 @@ async def _push_data_to_db(data_to_push):
             from apm.ingest import ingest_apm
             await ingest_apm(cat, records)
             continue
-        if cat in ("postgres_health", "mysql_health", "oracle_health"):   # v9.1: primary / DR samples
+        if cat in ("postgres_health", "mysql_health", "oracle_health", "sqlserver_health"):   # v9.1: primary / DR samples
             from apm.replication import ingest_health
             await ingest_health(cat, records)
         if cat in ("ad_event", "ad_inventory", "pam_event", "pam_inventory"):   # v9.1.1: identity → identity/ingest.py

@@ -241,22 +241,34 @@ async def mail_ready(db=None) -> bool:
     return await system_mail.ready(db)
 
 
-async def send_mail(to: str, subject: str, body: str) -> Optional[str]:
+async def send_mail(to: str, subject: str, body: str, html: Optional[str] = None) -> Optional[str]:
     """None when sent; else the reason in words (the caller shows it - a mail that was not sent is never called sent).
-    v9.25.2: every account is tried - .env first, then the console's Gmail / Outlook 365 senders."""
+    v9.25.2: every account is tried - .env first, then the console's Gmail / Outlook 365 senders.
+    v9.38.6: `html`, when given, is sent as a branded HTML body with `body` as the plain-text fallback."""
     import system_mail
-    return await system_mail.send(to, subject, body)
+    return await system_mail.send(to, subject, body, html)
 
 
 def verify_link(base: str, raw: str) -> str:
     return f"{base.rstrip('/')}/app/trial/verify?token={raw}"
 
 
-def verify_mail(a: SaasAccounts, link: str) -> tuple[str, str]:
-    return ("Verify your email to start your RADIS trial",
-            f"Hello {a.first_name},\n\nplease confirm this address for the RADIS trial of {a.company}:\n\n{link}\n\n"
+def verify_mail(a: SaasAccounts, link: str) -> tuple[str, str, str]:
+    subject = "Verify your email to start your RADIS trial"
+    body = (f"Hello {a.first_name},\n\nplease confirm this address for the RADIS trial of {a.company}:\n\n{link}\n\n"
             f"The link works once and for {VERIFY_HOURS} hours. After that you choose a password and sign in.\n\n"
             f"If you did not ask for this, ignore this email.\n\n{settings.saas_operator_name}\n")
+    import mailbrand
+    html = mailbrand.html_email(
+        title=f"Confirm your email, {a.first_name}",
+        intro=f"Welcome to RADIS. Confirm this email address to start your free trial of RADIS for {a.company}.",
+        cta_label="Confirm my email address", cta_url=link,
+        details=[f"This link works once and is valid for {VERIFY_HOURS} hours.",
+                 "After you confirm, you will choose a password and sign in.",
+                 "Your trial RADIS comes with its own database — you are the super admin and add your own users and agents."],
+        note="If you did not request this trial, you can safely ignore this email — no account is created until you confirm.",
+        footer=settings.saas_operator_name)
+    return (subject, body, html)
 
 
 async def tell_operator(subject: str, body: str) -> None:

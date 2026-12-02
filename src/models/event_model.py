@@ -227,6 +227,7 @@ class USBEvents(Base):
     usb_size_bytes = Column(BigInteger)
     usb_used_bytes = Column(BigInteger)
     usb_transfer_delta_bytes = Column(BigInteger)
+    usb_transfer_direction = Column(String)   # "to_device" (computer->USB) | "from_device" (USB->computer); db/migrate.py adds it
 
     # --- Accompanying File/Target Context (e.g., for Autorun Alerts) ---
     file_path = Column(String)

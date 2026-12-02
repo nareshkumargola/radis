@@ -46,6 +46,7 @@ class USBEvent:
     usb_size_bytes: Optional[int] = None
     usb_used_bytes: Optional[int] = None
     usb_transfer_delta_bytes: Optional[int] = None
+    usb_transfer_direction: Optional[str] = None   # "to_device" (computer -> USB) | "from_device" (USB -> computer)
 
     # --- Accompanying File/Target Context (e.g., for Autorun Alerts) ---
     file_path: Optional[str] = None

@@ -33,10 +33,12 @@ function Die($t)  { Write-Host "`n   [x] $t" -ForegroundColor Red; exit 1 }
 Set-Location $Here
 
 # --- what version is this source? ------------------------------------------
-$VersionFile = Join-Path $Here "version.py"
-if (-not (Test-Path $VersionFile)) { Die "version.py not found - this is not the updated agent folder." }
-$Expected = ((Get-Content $VersionFile -Raw) -replace '(?s).*AGENT_VERSION\s*=\s*"([^"]+)".*', '$1').Trim()
-Step "Agent source: $Here  (version $Expected)"
+# The agent version is the project release version — the root-level VERSION file (one source of truth).
+$VersionFile = Join-Path $Here "..\VERSION"
+if (-not (Test-Path $VersionFile)) { Die "root VERSION file not found - run this from the agent folder inside the project checkout." }
+$Expected = ((Get-Content $VersionFile -Raw).Trim())
+if (-not $Expected) { Die "root VERSION file is empty." }
+Step "Agent source: $Here  (release version $Expected)"
 
 # --- 1. Python + clean build environment ------------------------------------
 Step "1/6  Python build environment"
@@ -72,8 +74,11 @@ Get-ChildItem -Filter *.spec | Remove-Item -Force
 Get-ChildItem -Recurse -Directory -Filter __pycache__ | Where-Object { $_.FullName -notlike "$Venv*" } |
     Remove-Item -Recurse -Force
 
+# Bake the release version into the exe so `--version` always matches the release (one source of truth).
+Set-Content -Path (Join-Path $Here "_version_baked.py") -Value "AGENT_VERSION = `"$Expected`"" -NoNewline
+
 & $VPy -m PyInstaller --noconfirm --onefile --clean --name window_agent `
-    --collect-submodules collectors `
+    --collect-submodules collectors --hidden-import _version_baked `
     --collect-all cryptography --collect-all certifi --collect-all oracledb `
     --hidden-import pywintypes --hidden-import win32timezone `
     --log-level WARN `

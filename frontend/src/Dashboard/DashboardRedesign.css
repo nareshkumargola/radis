@@ -1,0 +1,65 @@
+/* v9.38.x — Dashboard redesign: a futuristic look for the cyber theme and three switchable
+   layouts (Command Center / Operations Focus / By Module). Uses only the dashboard's real data;
+   additive, so light/dark themes and every other page are untouched. */
+
+/* ---- layout switcher ---- */
+.dash-layout-switch {
+  display: inline-flex; background: var(--sunken); border: 1px solid var(--border);
+  border-radius: 12px; padding: 4px; gap: 4px;
+}
+.dash-layout-switch button {
+  border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; font-size: 13px;
+  padding: 7px 13px; border-radius: 9px; cursor: pointer; transition: color .15s, background .15s; white-space: nowrap;
+}
+.dash-layout-switch button:hover { color: var(--text); }
+.dash-layout-switch button.on {
+  background: linear-gradient(90deg, var(--success, #27e39a), var(--accent, #2fe3e3)); color: var(--on-primary, #04141b);
+  box-shadow: 0 4px 16px rgba(47, 227, 227, .25);
+}
+@media (max-width: 720px) { .dash-layout-switch { width: 100%; } .dash-layout-switch button { flex: 1; } }
+
+/* ---- futuristic polish (cyber "zg" theme only, so light/dark are unaffected) ---- */
+:root[data-theme="zg"] .dashboard-kpi-section .kpi-card { position: relative; overflow: hidden; }
+:root[data-theme="zg"] .dashboard-kpi-section .kpi-card::after {
+  content: ""; position: absolute; top: 0; left: 0; width: 14px; height: 14px;
+  border-top: 1px solid rgba(47, 227, 227, .45); border-left: 1px solid rgba(47, 227, 227, .45); border-top-left-radius: 10px;
+}
+:root[data-theme="zg"] .dashboard-kpi-section .kpi-card:hover::before {
+  content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(47, 227, 227, .6), transparent);
+}
+:root[data-theme="zg"] .kpi-value { text-shadow: 0 0 20px rgba(47, 227, 227, .18); }
+:root[data-theme="zg"] .dashboard-title h1 {
+  background: linear-gradient(90deg, #ffffff, #bfeeee); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+:root[data-theme="zg"] .stat-card { position: relative; }
+:root[data-theme="zg"] .stat-card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(140, 240, 240, .06);
+}
+
+/* ---- Operations Focus: big KPIs, charts secondary ---- */
+.dashboard-container[data-layout="ops"] .dashboard-kpi-section { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dashboard-container[data-layout="ops"] .dashboard-kpi-section .kpi-card:nth-child(4),
+.dashboard-container[data-layout="ops"] .dashboard-kpi-section .kpi-card:nth-child(5) { grid-column: span 1; }
+.dashboard-container[data-layout="ops"] .kpi-value { font-size: clamp(32px, 4vw, 44px); }
+.dashboard-container[data-layout="ops"] .kpi-card { padding-block: 22px; }
+@media (max-width: 900px) { .dashboard-container[data-layout="ops"] .dashboard-kpi-section { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---- By Module: grouped with section labels ---- */
+.dashboard-container[data-layout="module"] .dashboard-kpi-section,
+.dashboard-container[data-layout="module"] .stats-section { position: relative; padding-top: 34px; }
+.dashboard-container[data-layout="module"] .dashboard-kpi-section::before,
+.dashboard-container[data-layout="module"] .stats-section::before {
+  position: absolute; top: 2px; left: 2px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--muted); font-weight: 700;
+}
+.dashboard-container[data-layout="module"] .dashboard-kpi-section::before { content: "Fleet status"; }
+.dashboard-container[data-layout="module"] .stats-section::before { content: "Breakdowns"; }
+.dashboard-container[data-layout="module"] .dashboard-kpi-section::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 26px; height: 1px;
+  background: linear-gradient(90deg, var(--border-strong, rgba(90,200,205,.34)), transparent);
+}
+
+/* reduced motion: nothing here animates, but keep the contract explicit */
+@media (prefers-reduced-motion: reduce) { .dash-layout-switch button { transition: none; } }

@@ -5,6 +5,7 @@ import Header from "../DashboardHeader/dashboard-Header";
 import Sidebar from "../Sidebar/Sidebar";
 import BackButton from "./PageHeader/BackButton";
 import { isMenuPage } from "../Sidebar/navConfig";
+import SmartDock from "./SmartDock/SmartDock";
 import "./Layout.css";
 
 /**
@@ -87,6 +88,8 @@ const Layout = ({ children }) => {
         {children}
       </div>
     </main>
+
+    <SmartDock />
   </div>
 );
 };

@@ -12,7 +12,9 @@ import { UpgradeBanner, UpgradeButton, AgentUpdatePanel } from "../AgentUpdates/
 import RemoveAgentButton from "./AgentDashboard/RemoveAgent";   // v9.2.1: remove / uninstall an agent
 import MonitorCredentialDrawer from "../MonitorCredentials/MonitorCredentialDrawer";   // v9.3: per-technology credentials + Test
 import "./Dashboard.css";
+import "./DashboardRedesign.css";   // v9.38.x futuristic look + switchable layouts
 import { FaLinux, FaWindows } from "react-icons/fa6";
+import RetentionTile from "../Retention/RetentionTile";   // v9.38.x total data retained
 import {
   LuCalendarDays,
   LuRefreshCw,
@@ -189,6 +191,11 @@ function Dashboard({ mode = "dashboard" }) {
   });
   const [osStats, setOsStats] = useState([]);
   const [groupStats, setGroupStats] = useState([]);
+  // v9.38.x — dashboard layout (Command Center / Operations Focus / By Module), remembered per viewer
+  const [dashLayout, setDashLayout] = useState(() => {
+    try { return localStorage.getItem("radis-dash-layout") || "command"; } catch { return "command"; }
+  });
+  const chooseLayout = (l) => { setDashLayout(l); try { localStorage.setItem("radis-dash-layout", l); } catch { /* ignore */ } };
 
   const totalAgents =
     statusCounts.active +
@@ -1478,7 +1485,7 @@ function Dashboard({ mode = "dashboard" }) {
   }, [totalPages, safePage]);
 
   return (
-    <div className="dashboard-container">
+    <div className="dashboard-container" data-layout={agentsOnly ? "command" : dashLayout}>
       {/* <div className="dashboard-header">
         <h1>Endpoints</h1>
         <div className="header-actions">
@@ -1505,6 +1512,14 @@ function Dashboard({ mode = "dashboard" }) {
         </div>
 
         <div className="dashboard-title-actions">
+          {!agentsOnly && (
+            <div className="dash-layout-switch" role="tablist" aria-label="Dashboard layout">
+              {[["command", "Command Center"], ["ops", "Operations Focus"], ["module", "By Module"]].map(([k, l]) => (
+                <button key={k} type="button" role="tab" aria-selected={dashLayout === k}
+                        className={dashLayout === k ? "on" : ""} onClick={() => chooseLayout(k)}>{l}</button>
+              ))}
+            </div>
+          )}
           <ReplicationBadge />
           <button
   type="button"
@@ -1794,6 +1809,7 @@ function Dashboard({ mode = "dashboard" }) {
 
       {/* Statistics Section */}
       <div className="stats-section">
+        <RetentionTile />
         {/* <div className="stat-card">
           <h3>AGENTS BY STATUS</h3>
           <div className="pie-chart">

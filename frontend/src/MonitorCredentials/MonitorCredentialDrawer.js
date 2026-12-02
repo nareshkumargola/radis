@@ -166,7 +166,10 @@ export default function MonitorCredentialDrawer({ agentName, engine, serviceName
   };
 
   const fields = tech ? tech.fields.filter((f) => isVisible(f, values, tech.fields)) : [];
-  const grants = tech?.grants ? grantsText(tech.grants, values) : "";
+  // v9.34.0: a managed-cloud deployment (RDS / Aurora / DBCS / Azure MI) shows its own grants when the
+  // technology defines grants_by; otherwise the self-managed grants.
+  const grantsObj = (tech?.grants_by && tech.grants_by[values.deployment]) || tech?.grants || null;
+  const grants = grantsObj ? grantsText(grantsObj, values) : "";
 
   return (
     <Drawer onClose={onClose} width="xl" className="mc-drawer" footer={false}
@@ -208,11 +211,11 @@ export default function MonitorCredentialDrawer({ agentName, engine, serviceName
               <label className="mc-check"><input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)}
                 disabled={!!busy} /> Monitor is active (start it on the agent when saved)</label>
 
-              {tech.grants && (
+              {grantsObj && (
                 <section className="mc-grants" aria-label="Minimum grants">
                   <header>
-                    <b>{tech.grants.title}</b>
-                    <span className="cs-sub">{tech.grants.where}</span>
+                    <b>{grantsObj.title}</b>
+                    <span className="cs-sub">{grantsObj.where}</span>
                     <button type="button" className="cs-btn mc-copy" onClick={() => copy("grants", grants)}>
                       {flash.id === "grants" ? (flash.ok ? "Copied" : "Select and copy by hand") : "Copy"}</button>
                   </header>

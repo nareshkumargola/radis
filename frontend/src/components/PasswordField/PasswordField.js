@@ -21,6 +21,7 @@ export default function PasswordField({
   disabled = false,
   required = false,
   className = "",
+  ariaLabel,
 }) {
   const [revealed, setRevealed] = useState(false);
 
@@ -34,6 +35,7 @@ export default function PasswordField({
         value={value}
         onChange={onChange}
         placeholder={placeholder}
+        aria-label={ariaLabel}
         autoComplete={autoComplete}
         disabled={disabled}
         required={required}

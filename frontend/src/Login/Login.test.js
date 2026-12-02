@@ -116,8 +116,10 @@ test("without 2FA, the session is stored and the dashboard opens", async () => {
   renderLogin();
   signIn();
 
-  await waitFor(() => expect(screen.getByText("Dashboard page")).toBeInTheDocument());
-  expect(setCookie).toHaveBeenCalledWith("token", "real-token", 7);
+  // the sign-in now plays a brief flash + hex-grid reveal before navigating, so allow for it
+  await waitFor(() => expect(screen.getByText("Dashboard page")).toBeInTheDocument(), { timeout: 2500 });
+  // "Remember me" is on by default, so the session cookies are kept for 30 days
+  expect(setCookie).toHaveBeenCalledWith("token", "real-token", 30);
   expect(setCookie).toHaveBeenCalledWith("refresh_token", "refresh-token", 30);
 });
 

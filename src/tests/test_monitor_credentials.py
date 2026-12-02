@@ -33,6 +33,8 @@ FORMS = {
     "mongodb": {"connect_with": "uri", "uri": "mongodb+srv://mon:S3cret-uri@cluster0.example.net/", "auth_db": "admin",
                 "user_name": "mon", "password": "S3cret-mongo", "tls": True},
     "redis": {"host": "r1", "port": 6379, "username": "mon", "password": "S3cret-redis", "tls": False},
+    "sqlserver": {"deployment": "aws_rds", "host": "sql1.abc.rds.amazonaws.com", "port": 1433, "dbname": "sales",
+                  "user_name": "mon", "password": "S3cret-mssql", "encrypt": True},
     "weblogic": {"admin_url": "https://wls1:7002", "user_name": "mon", "password": "S3cret-wls"},
     "wildfly": {"host": "wf1", "port": 9990, "user_name": "mon", "password": "S3cret-wf"},
     "tomcat": {"status_url": "http://tc1:8080/manager/status?XML=true", "user_name": "mon", "password": "S3cret-tc"},
@@ -61,7 +63,27 @@ def test_catalog_shape():
         if t["grants"]:
             assert {"title", "where", "lang", "text"} <= set(t["grants"])
     assert CAT.technology_for("httpd") == "apache" and CAT.technology_for("jboss") == "wildfly"
-    assert CAT.technology_for("postgres") == "postgresql" and CAT.technology_for("sqlserver") is None
+    assert CAT.technology_for("postgres") == "postgresql" and CAT.technology_for("db2") is None
+    assert CAT.technology_for("sqlserver") == "sqlserver" and CAT.technology_for("mssql") == "sqlserver"
+
+
+def test_sqlserver_and_cloud_presets():
+    """v9.34.0: SQL Server is a full database technology, and the DB technologies carry a managed-cloud
+    deployment selector whose managed grants are tailored."""
+    n = SVC.normalize("sqlserver", FORMS["sqlserver"])
+    assert n.engine == "sqlserver"
+    a = SVC.agent_args(n)
+    assert a["engine"] == "sqlserver" and a["category"] == "databases"
+    assert a["host"] == "sql1.abc.rds.amazonaws.com" and a["port"] == 1433 and a["dbname"] == "sales"
+    assert a["deployment"] == "aws_rds" and a["encrypt"] is True
+    # every database technology offers a deployment selector; the managed ones have tailored grants
+    for tech in ("oracle", "postgresql", "mysql", "mariadb", "sqlserver"):
+        fkeys = [f["key"] for f in CAT.BY_KEY[tech]["fields"]]
+        assert "deployment" in fkeys, tech
+    for tech, dep in (("postgresql", "aws_aurora"), ("mysql", "aws_rds"), ("oracle", "oracle_dbcs"),
+                      ("sqlserver", "aws_rds")):
+        gb = CAT.BY_KEY[tech].get("grants_by", {})
+        assert dep in gb and {"title", "where", "lang", "text"} <= set(gb[dep]), (tech, dep)
 
 
 def test_normalize_mapping_per_technology():
@@ -73,7 +95,8 @@ def test_normalize_mapping_per_technology():
         assert a["technology"] == tech and a["service_name"] == n.name
     o = SVC.normalize("oracle", FORMS["oracle"])
     assert o.name == "ORCLPDB1"                                   # pre-9.3 convention kept
-    assert o.extra == {"connect_by": "service_name", "oracle_service_name": "ORCLPDB1", "mode": "normal"}
+    assert o.extra == {"connect_by": "service_name", "oracle_service_name": "ORCLPDB1", "mode": "normal",
+                       "deployment": "self_managed"}
     assert SVC.agent_args(o)["oracle_service_name"] == "ORCLPDB1" and "connect_by" not in SVC.agent_args(o)
     w = SVC.normalize("weblogic", FORMS["weblogic"])
     assert w.columns["host"] == "https://wls1:7002" and SVC.agent_args(w)["admin_url"] == "https://wls1:7002"

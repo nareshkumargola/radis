@@ -15,7 +15,7 @@ name: Release
 
 on:
   push:
-    branches: [production, development]
+    branches: [main, development]
   workflow_dispatch:
     inputs:
       version:
@@ -91,7 +91,7 @@ jobs:
           # choose the build: explicit input wins, else main=compiled / anything else=source
           KIND="${{ github.event.inputs.build_kind }}"
           if [ -z "$KIND" ] || [ "$KIND" = "auto" ]; then
-            if [ "$BRANCH" = "production" ]; then KIND="nuitka"; else KIND="source"; fi
+            if [ "$BRANCH" = "main" ]; then KIND="nuitka"; else KIND="source"; fi
           fi
           if [ "$KIND" = "source" ]; then
             RELVER="${V}-dev"; FLAGS="--source --prerelease"; GUARD="false"   # rolling dev pre-release

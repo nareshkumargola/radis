@@ -758,6 +758,121 @@ class AptJobs(Base):
         self.assertEqual(p["installed"], "3.0.13-0ubuntu3.4")
         self.assertEqual(p["versions"], ["3.0.13-0ubuntu3.4", "3.0.13-0ubuntu3.1", "3.0.13-0ubuntu3"])
 
+    # v9.38.x — available older versions + rolling back to a chosen one
+    def test_available_versions_list(self):
+        h = PJ.cmd_history({"package": "openssl"})["package"]
+        self.assertIn("available", h)
+        self.assertEqual([v["version"] for v in h["available"]],
+                         ["3.0.13-0ubuntu3.4", "3.0.13-0ubuntu3.1", "3.0.13-0ubuntu3"])
+        installed = [v for v in h["available"] if v["installed"]]
+        self.assertEqual([v["version"] for v in installed], ["3.0.13-0ubuntu3.4"])
+        self.assertEqual(h["available"][0]["sources"], ["repository"])
+        # a version that is only in the local .deb cache shows up with source "cache"
+        open(os.path.join(PJ.APT_ARCHIVES, "openssl_3.0.13-0ubuntu2_amd64.deb"), "w").close()
+        h2 = PJ.cmd_history({"package": "openssl"})["package"]
+        got = {v["version"]: v["sources"] for v in h2["available"]}
+        self.assertEqual(got.get("3.0.13-0ubuntu2"), ["cache"])
+
+    def test_rollback_to_specific_version(self):
+        self.inv = {"items": [{"kind": "installed", "id": "openssl", "version": "3.0.13-0ubuntu3"}]}
+        res, job = self.run_job(PJ.cmd_rollback, {"job_id": "131", "package": "openssl",
+                                                  "version": "3.0.13-0ubuntu3", "reboot": {"policy": "never"}})
+        self.assertEqual(job["state"], "done", job)
+        self.assertEqual(job["result"]["target_version"], "3.0.13-0ubuntu3")
+        self.assertIn("install openssl=3.0.13-0ubuntu3", self.calls_text())
+
+    def test_rollback_specific_version_not_available(self):
+        res, job = self.run_job(PJ.cmd_rollback, {"job_id": "132", "package": "openssl",
+                                                  "version": "9.9.9-nope", "reboot": {"policy": "never"}})
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("not in the repositories or the apt cache", job["error"])
+
+
+GRUB_CFG = """
+menuentry 'Ubuntu' --class ubuntu {
+    linux /boot/vmlinuz-5.15.0-204-generic root=/dev/sda1
+}
+submenu 'Advanced options for Ubuntu' $menuentry_id_option 'adv' {
+    menuentry 'Ubuntu, with Linux 5.15.0-204-generic' {
+        linux /boot/vmlinuz-5.15.0-204-generic root=/dev/sda1
+    }
+    menuentry 'Ubuntu, with Linux 5.15.0-204-generic (recovery mode)' {
+        linux /boot/vmlinuz-5.15.0-204-generic root=/dev/sda1 recovery
+    }
+    menuentry 'Ubuntu, with Linux 5.15.0-185-generic' {
+        linux /boot/vmlinuz-5.15.0-185-generic root=/dev/sda1
+    }
+}
+"""
+
+
+@unittest.skipUnless(LINUX, "kernel rollback is linux-only")
+class KernelRollback(unittest.TestCase):
+    def test_is_kernel_package(self):
+        self.assertTrue(PJ.is_kernel_package("linux-image-generic"))
+        self.assertTrue(PJ.is_kernel_package("linux-image-5.15.0-185-generic"))
+        self.assertTrue(PJ.is_kernel_package("linux-generic"))
+        self.assertFalse(PJ.is_kernel_package("openssl"))
+
+    def test_installed_kernels(self):
+        dpkg_out = ("linux-image-5.15.0-204-generic\t5.15.0.204.176\tii \n"
+                    "linux-image-5.15.0-185-generic\t5.15.0.185.166\tii \n"
+                    "linux-image-generic\t5.15.0.204.176\tii \n"
+                    "linux-image-5.15.0-170-generic\t5.15.0.170.160\trc \n")   # rc = config-only (removed): skip
+
+        def fake_run(cmd, timeout=600, env=None):
+            if cmd[:2] == ["dpkg-query", "-W"]:
+                return 0, dpkg_out
+            if cmd == ["uname", "-r"]:
+                return 0, "5.15.0-204-generic\n"
+            return 1, ""
+
+        with mock.patch.object(PJ, "run", side_effect=fake_run), \
+             mock.patch.object(PJ.os.path, "exists", return_value=True):
+            ks = PJ.installed_kernels()
+        rels = {k["release"]: k for k in ks}
+        self.assertIn("5.15.0-204-generic", rels)
+        self.assertIn("5.15.0-185-generic", rels)
+        self.assertNotIn("5.15.0-170-generic", rels)           # the meta and the removed one are excluded
+        self.assertNotIn("generic", rels)
+        self.assertTrue(rels["5.15.0-204-generic"]["running"])
+        self.assertFalse(rels["5.15.0-185-generic"]["running"])
+
+    def test_grub_kernel_target(self):
+        import tempfile
+        cfg = tempfile.NamedTemporaryFile("w", suffix=".cfg", delete=False)
+        cfg.write(GRUB_CFG)
+        cfg.close()
+        self.addCleanup(os.unlink, cfg.name)
+        self.assertEqual(PJ.grub_kernel_target("5.15.0-185-generic", cfg.name), "1>2")
+        self.assertIsNone(PJ.grub_kernel_target("9.9.9-nope", cfg.name))
+
+    def test_set_boot_kernel(self):
+        calls = []
+
+        def fake_run(cmd, timeout=600, env=None):
+            calls.append(cmd)
+            return 0, ""
+
+        with mock.patch.object(PJ.os.path, "exists", return_value=True), \
+             mock.patch.object(PJ.shutil, "which", side_effect=lambda n: "/usr/sbin/grub-reboot" if n == "grub-reboot" else None), \
+             mock.patch.object(PJ, "grub_kernel_target", return_value="1>2"), \
+             mock.patch.object(PJ, "run", side_effect=fake_run):
+            ok, detail = PJ.set_boot_kernel("5.15.0-185-generic")
+        self.assertTrue(ok, detail)
+        self.assertIn(["grub-reboot", "1>2"], calls)
+
+    def test_set_boot_kernel_not_installed(self):
+        with mock.patch.object(PJ.os.path, "exists", return_value=False):
+            ok, detail = PJ.set_boot_kernel("5.15.0-185-generic")
+        self.assertFalse(ok)
+        self.assertIn("not installed", detail)
+
+    def test_cmd_rollback_requires_kernel_for_boot_action(self):
+        r = PJ.cmd_rollback({"action": "boot_kernel"})
+        self.assertFalse(r["success"])
+        self.assertIn("kernel", r["error"])
+
 
 
 # ═══════════════ Linux: apt rollback of packages that only go back together ═══════════════

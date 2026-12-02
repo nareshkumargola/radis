@@ -170,7 +170,7 @@ def saas(monkeypatch):
         stopped.append(slug)
         R.PROCS.pop(slug, None)
 
-    async def send_mail(to, subject, body):
+    async def send_mail(to, subject, body, html=None):
         mails.append((to, subject, body))
         return None
     monkeypatch.setattr(R, "start", start)

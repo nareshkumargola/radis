@@ -35,9 +35,14 @@ Optional repository settings (Settings → Secrets and variables → Actions):
 - secret `RADIS_LICENSE_PUBKEY` — baked into the image if your build needs a license public key.
 - variable `NUITKA_JOBS` — set to e.g. `2` only if a build ever runs out of memory on the runner.
 
-The agent binaries shipped in the release are the ones committed at `src/binaries/` (`linux_agent`,
-`window_agent.exe`); rebuild and commit them (see `agent/build-linux.sh`, `WINDOWS.md`) before bumping `VERSION`
-when the agent changed. Everything below is the **manual fallback** for building a release from your own machine.
+**One version number.** The agent and the server/release share a single version — the root `VERSION` file. The
+agent reports it from `VERSION` (baked into the binary at build time by `agent/build-linux.sh` /
+`agent/build-and-install.ps1`), and the server reads the same file, so you never edit a separate
+`agent/version.py` number. Because the version is baked into the binary, **rebuild and commit the agent binaries
+at `src/binaries/` (`linux_agent`, `window_agent.exe`) whenever you bump `VERSION`** — not only when the agent
+code changed — so the shipped binary reports the release version. A test (`src/tests/test_version_sync.py`) fails
+the build if the committed Linux binary's version drifts from `VERSION`. Everything below is the **manual
+fallback** for building a release from your own machine.
 
 ## The flow (same every version — only the version number changes)
 

@@ -75,7 +75,7 @@ def test_every_account_is_tried_and_each_failure_is_explained(monkeypatch):
         return list(accs)
     used, fail = [], {"env:gmail": smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")}
 
-    async def send_with(a, to, subject, body):
+    async def send_with(a, to, subject, body, html=None):
         used.append(a["key"])
         if a["key"] in fail:
             raise fail[a["key"]]
@@ -153,7 +153,7 @@ def test_a_console_gmail_sender_sends_the_trial_link_and_the_operator_can_test_i
     mail = f"asha.{tag}@m9252.test"
     sent = []
 
-    async def send_with(a, to, subject, body):
+    async def send_with(a, to, subject, body, html=None):
         if a.get("password") == "wrongwrongwrongw":
             raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
         sent.append((a["key"], a["user"], a["password"], to, subject, body))

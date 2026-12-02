@@ -542,6 +542,8 @@ class USBCollector:
         self._known_raw: Dict[str, dict] = {}
         self._xfer_base: Dict[str, int] = {}       # mountpoint -> used_bytes at connect
         self._xfer_reported: Dict[str, int] = {}   # mountpoint -> bytes already alerted
+        self._io_base: Dict[str, tuple] = {}       # mountpoint -> (read_bytes, write_bytes) at connect
+        self._io_reported: Dict[str, tuple] = {}   # mountpoint -> (read_alerted, write_alerted)
         self._machine_info = machine_info
 
     def _emit(
@@ -553,7 +555,8 @@ class USBCollector:
         tags: List[str] = None,
         notes: str = None,
         extra_file_fields: dict = None,
-        delta_bytes: int = None
+        delta_bytes: int = None,
+        direction: str = None
     ):
         mp    = snap.get("mountpoint", snap.get("device", "unknown"))
         label = snap.get("label") or Path(mp).name or mp
@@ -575,7 +578,8 @@ class USBCollector:
             usb_serial_number=snap.get("serial"),
             usb_size_bytes=snap.get("size_bytes"),
             usb_used_bytes=snap.get("used_bytes"),
-            usb_transfer_delta_bytes=delta_bytes
+            usb_transfer_delta_bytes=delta_bytes,
+            usb_transfer_direction=direction,
         )
 
         # File context (e.g. the autorun file found on the stick)
@@ -594,11 +598,58 @@ class USBCollector:
         self._dispatch(event.to_dict(), self._machine_info)
 
     def _track(self, snap: dict):
-        """Remember how full the stick was when we first saw it."""
+        """Remember how full the stick was, and its I/O counters, when we first saw it."""
         mp = snap.get("mountpoint")
         if snap.get("used_bytes") is not None:
             self._xfer_base[mp] = snap["used_bytes"]
             self._xfer_reported[mp] = 0
+        io = self._dev_io(snap.get("device"))
+        if io is not None:
+            self._io_base[mp] = io
+            self._io_reported[mp] = (0, 0)
+
+    @staticmethod
+    def _dev_io_key(device: str) -> Optional[str]:
+        """The psutil.disk_io_counters(perdisk=True) key for a mount's device, or None.
+        Linux: /dev/sda1 -> sda, /dev/nvme0n1p1 -> nvme0n1, /dev/mmcblk0p1 -> mmcblk0.
+        Windows maps drive letters to PhysicalDriveN only via WMI, so direction there falls
+        back to the used-space signal (writes) instead."""
+        if not device or OS != "Linux":
+            return None
+        base = device.rsplit("/", 1)[-1]
+        if not base:
+            return None
+        m = re.match(r"^(nvme\d+n\d+|mmcblk\d+)p\d+$", base)
+        if m:
+            return m.group(1)
+        return re.sub(r"\d+$", "", base)
+
+    def _dev_io(self, device: str) -> Optional[tuple]:
+        """(read_bytes, write_bytes) for the mount's block device from the kernel's I/O counters."""
+        key = self._dev_io_key(device)
+        if not key:
+            return None
+        try:
+            ctr = psutil.disk_io_counters(perdisk=True).get(key)
+        except Exception:                                    # noqa: BLE001
+            return None
+        if not ctr:
+            return None
+        return (int(getattr(ctr, "read_bytes", 0) or 0), int(getattr(ctr, "write_bytes", 0) or 0))
+
+    def _emit_transfer(self, snap: dict, pending: int, total: int, direction: str):
+        mb, total_mb = pending / 1048576.0, total / 1048576.0
+        arrow = "computer -> USB" if direction == "to_device" else "USB -> computer"
+        verb = "write" if direction == "to_device" else "read"
+        risk = ["data_exfiltration_risk"] if direction == "to_device" else ["data_ingress"]
+        sev = Severity.HIGH if total_mb > 1024 else Severity.MEDIUM
+        self._emit(
+            "usb_data_transfer", snap, severity=sev,
+            tags=["usb", "large_transfer"] + risk,
+            notes=f"Large USB {verb} ({arrow}): +{mb:.1f} MB (total {total_mb:.1f} MB) on {snap.get('mountpoint')}",
+            delta_bytes=pending, direction=direction,
+        )
+        print(f"Large USB {verb} on {snap.get('mountpoint')}: +{mb:.1f} MB ({arrow})")
 
     def _check_connect(self, snap: dict, present: bool = False):
         """present=True: stick was already plugged in when monitoring started."""
@@ -654,31 +705,40 @@ class USBCollector:
         print(f"USB disconnected: {snap.get('device')} ← {mp}")
 
     def _check_transfer(self, snap: dict, prev: dict):
-        """Cumulative: alert every time another `limit` bytes were written since
-        the stick was connected, so slow copies are caught too."""
-        mp   = snap.get("mountpoint")
-        curr = snap.get("used_bytes")
-        base = self._xfer_base.get(mp)
+        """Alert every time another `limit` bytes move to or from the stick, with the
+        direction. When the kernel's per-device I/O counters are available (Linux) they give
+        true read vs write — so both computer->USB (write) and USB->computer (read) are caught.
+        Otherwise we fall back to the device's used-space growth, which only sees writes."""
+        mp = snap.get("mountpoint")
+
+        # Preferred: real read/write byte counters for the block device.
+        io = self._dev_io(snap.get("device"))
+        base_io = self._io_base.get(mp)
+        if io is not None and base_io is not None:
+            dr = max(0, io[0] - base_io[0])          # bytes read from the stick (USB -> computer)
+            dw = max(0, io[1] - base_io[1])          # bytes written to the stick (computer -> USB)
+            rr, rw = self._io_reported.get(mp, (0, 0))
+            pend_w, pend_r = dw - rw, dr - rr
+            if pend_w >= self._xfer_limit and pend_w >= pend_r:
+                self._io_reported[mp] = (rr, rw + pend_w)
+                self._emit_transfer(snap, pend_w, dw, "to_device")
+            elif pend_r >= self._xfer_limit:
+                self._io_reported[mp] = (rr + pend_r, rw)
+                self._emit_transfer(snap, pend_r, dr, "from_device")
+            return                                    # I/O counters are authoritative when present
+
+        # Fallback: used-space growth = data written onto the stick (computer -> USB).
+        curr, base = snap.get("used_bytes"), self._xfer_base.get(mp)
         if curr is None or base is None:
             return
-        if curr < base:                       # files were deleted -> re-base
+        if curr < base:                               # files were deleted -> re-base
             self._xfer_base[mp] = curr
             self._xfer_reported[mp] = 0
             return
         pending = (curr - base) - self._xfer_reported.get(mp, 0)
         if pending >= self._xfer_limit:
             self._xfer_reported[mp] = self._xfer_reported.get(mp, 0) + pending
-            total_mb = (curr - base) / (1024 * 1024)
-            mb = pending / (1024 * 1024)
-            sev = Severity.HIGH if total_mb > 1024 else Severity.MEDIUM
-            self._emit(
-                "usb_data_transfer", snap,
-                severity=sev,
-                tags=["usb", "large_transfer", "data_exfiltration_risk"],
-                notes=f"Large USB write: +{mb:.1f} MB (total {total_mb:.1f} MB since connect) on {mp}",
-                delta_bytes=pending,
-            )
-            print(f"Large USB write on {mp}: +{mb:.1f} MB (total {total_mb:.1f} MB)")
+            self._emit_transfer(snap, pending, curr - base, "to_device")
 
     def _removable_partitions(self) -> list:
         """Removable partitions. The full enumeration (psutil.disk_partitions over

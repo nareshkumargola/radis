@@ -35,7 +35,7 @@ describe("credForm helpers", () => {
     expect(techForEngine(TECHS, "httpd")).toBe("apache");
     expect(techForEngine(TECHS, "jboss")).toBe("wildfly");
     expect(techForEngine(TECHS, "postgres")).toBe("postgresql");
-    expect(techForEngine(TECHS, "sqlserver")).toBeNull();
+    expect(techForEngine(TECHS, "sqlserver")).toBe("sqlserver");
   });
 
   test("show_if follows the current value or the default", () => {

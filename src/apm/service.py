@@ -392,6 +392,7 @@ async def components(db: AsyncSession, hours: float, agent: Optional[str] = None
 
 
 ENGINE_LABEL = {"postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "oracle": "Oracle",
+                "sqlserver": "SQL Server", "redis": "Redis",
                 "mongodb": "MongoDB", "nginx": "nginx", "apache": "Apache httpd", "iis": "Microsoft IIS", "wildfly": "WildFly",
                 "jboss": "JBoss", "tomcat": "Tomcat", "weblogic": "WebLogic", "forms": "Oracle Forms",
                 "reports": "Oracle Reports"}

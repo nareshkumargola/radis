@@ -35,7 +35,8 @@ from utils.commands import register
 
 TIMEOUT = 8
 ALIASES = {"postgres": "postgresql", "pg": "postgresql", "mongo": "mongodb", "httpd": "apache", "nginx.exe": "nginx",
-           "jboss": "wildfly", "forms": "oracle_forms", "reports": "oracle_forms", "oracle_reports": "oracle_forms"}
+           "jboss": "wildfly", "forms": "oracle_forms", "reports": "oracle_forms", "oracle_reports": "oracle_forms",
+           "mssql": "sqlserver", "sql_server": "sqlserver", "sqlsrv": "sqlserver"}
 
 _PUNCT = {"\u2014": "-", "\u2013": "-", "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2026": "...",
           "\u2192": "->", "\u00a0": " "}
@@ -245,6 +246,49 @@ def t_oracle(p) -> Dict[str, Any]:
         conn.close()
 
 
+def t_sqlserver(p) -> Dict[str, Any]:
+    import pymssql
+    from collectors.dbprobe.connect import mssql_kwargs
+    conn = pymssql.connect(**mssql_kwargs(p, TIMEOUT))
+    missing, checks = Missing(), []
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT @@VERSION, SUSER_SNAME(), DB_NAME(), "
+                    "CAST(SERVERPROPERTY('ProductVersion') AS varchar(64))")
+        ver, who, db, prodver = cur.fetchone()
+        checks.append({"name": "login", "ok": True, "detail": f"{who} on database {db}"})
+        # VIEW SERVER STATE is what every server-wide DMV the monitor reads needs.
+        try:
+            cur.execute("SELECT COUNT(*) FROM sys.dm_exec_sessions")
+            cur.fetchall()
+            checks.append({"name": "VIEW SERVER STATE", "ok": True, "detail": "server DMVs readable"})
+        except Exception as e:  # noqa: BLE001
+            checks.append({"name": "VIEW SERVER STATE", "ok": False, "detail": ascii_text(e, 200)})
+            missing.append(f"VIEW SERVER STATE (GRANT VIEW SERVER STATE TO [{who}];) - without it sessions, "
+                           "waits, blocking and I/O stalls are hidden")
+        # sys.master_files drives the database-size section.
+        try:
+            cur.execute("SELECT COUNT(*) FROM sys.master_files")
+            cur.fetchall()
+            checks.append({"name": "sys.master_files", "ok": True, "detail": "database sizes readable"})
+        except Exception as e:  # noqa: BLE001
+            checks.append({"name": "sys.master_files", "ok": False, "detail": ascii_text(e, 200)})
+            missing.append("VIEW ANY DEFINITION (GRANT VIEW ANY DEFINITION TO the monitor login) - for database sizes")
+        if p.get("dbname"):
+            try:
+                cur.execute("SELECT 1 FROM sys.databases WHERE name = %s", (p["dbname"],))
+                seen = cur.fetchone() is not None
+            except Exception:  # noqa: BLE001
+                seen = False
+            checks.append({"name": f"database {p['dbname']}", "ok": seen,
+                           "detail": "visible" if seen else "not visible to this login"})
+        prod = f" {prodver}" if prodver else ""
+        return {"server_version": (str(ver).splitlines()[0].strip() if ver else f"SQL Server{prod}"),
+                "missing": missing, "checks": checks}
+    finally:
+        conn.close()
+
+
 def t_mongodb(p) -> Dict[str, Any]:
     from collectors.dbprobe.connect import mongo_client
     cli = mongo_client(p, TIMEOUT * 1000)
@@ -449,8 +493,8 @@ def t_oracle_forms(p) -> Dict[str, Any]:
 
 TESTERS = {
     "postgresql": t_postgresql, "mysql": t_mysql, "mariadb": t_mysql, "oracle": t_oracle, "mongodb": t_mongodb,
-    "redis": t_redis, "apache": t_apache, "nginx": t_nginx, "tomcat": t_tomcat, "wildfly": t_wildfly,
-    "weblogic": t_weblogic, "iis": t_iis, "oracle_forms": t_oracle_forms,
+    "redis": t_redis, "sqlserver": t_sqlserver, "apache": t_apache, "nginx": t_nginx, "tomcat": t_tomcat,
+    "wildfly": t_wildfly, "weblogic": t_weblogic, "iis": t_iis, "oracle_forms": t_oracle_forms,
 }
 
 

@@ -36,19 +36,18 @@
 
     <!--
       The theme is stamped on <html> before the first paint. Doing this in
-      React would be one frame too late: the page would flash light before
-      turning dark. No choice stored means the OS decides, which is why the
-      attribute is left off rather than set to a guess.
+      React would be one frame too late: the page would flash before settling.
+      With no choice stored the app defaults to the "zg" cybersecurity theme,
+      so the console opens in its intended look; light/dark stay one tap away.
     -->
     <script>
       (function () {
         try {
           var stored = localStorage.getItem("phi-theme");
-          if (stored === "light" || stored === "dark" || stored === "zg") {
-            document.documentElement.setAttribute("data-theme", stored);
-          }
+          var theme = (stored === "light" || stored === "dark" || stored === "zg") ? stored : "zg";
+          document.documentElement.setAttribute("data-theme", theme);
         } catch (e) {
-          /* storage refused; prefers-color-scheme still applies */
+          document.documentElement.setAttribute("data-theme", "zg");
         }
       })();
     </script>

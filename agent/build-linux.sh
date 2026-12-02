@@ -26,7 +26,9 @@ die() { printf '\n[x] %s\n' "$*" >&2; exit 1; }
 [ "$(uname -m)" = "x86_64" ] || die "build on x86_64 Linux"
 command -v curl >/dev/null || die "curl is required"
 
-VERSION=$(sed -n 's/^AGENT_VERSION *= *"\([^"]*\)".*/\1/p' "$HERE/version.py")
+# The agent version is the project release version — the root-level VERSION file (one source of truth).
+VERSION=$(tr -d ' \t\r\n' < "$HERE/../VERSION")
+[ -n "$VERSION" ] || die "root VERSION file is missing or empty (expected $HERE/../VERSION)"
 say "RADIS-Agent $VERSION — build dir $WORK"
 mkdir -p "$WORK"; cd "$WORK"
 
@@ -46,9 +48,10 @@ say "2/5 agent dependencies (pinned as in requirements.txt)"
 PIP=("$PY" -m pip install -q --disable-pip-version-check --root-user-action=ignore)
 "${PIP[@]}" aiomqtt==2.5.1 diskcache==5.6.3 python-dotenv==1.2.2 requests==2.33.1 \
             PyMySQL==1.2.0 redis==8.0.1 pymongo==4.17.0 oracledb==4.0.1 pyinstaller==6.20.0
-# wheels with native code: force the glibc-2.17 builds (pip would pick newer ones on a new host)
+# wheels with native code: force the glibc-2.17 builds (pip would pick newer ones on a new host).
+# pymssql (v9.34.0, SQL Server) bundles FreeTDS, so it must come from the manylinux2014 wheel too.
 rm -rf wheels && "$PY" -m pip download -q --disable-pip-version-check --no-deps --only-binary=:all: \
-      --platform manylinux2014_x86_64 --python-version 3.11 -d wheels cryptography cffi
+      --platform manylinux2014_x86_64 --python-version 3.11 -d wheels cryptography cffi pymssql==2.3.11
 "${PIP[@]}" --force-reinstall --no-deps wheels/*.whl
 # v9.20.0: optional YARA engine for endpoint protection (glibc-2.17 build). The agent works without it.
 rm -rf wheels-opt && if "$PY" -m pip download -q --disable-pip-version-check --no-deps --only-binary=:all: \
@@ -59,10 +62,12 @@ else echo "   [!]  yara-python could not be installed: the agent is built withou
 say "3/5 building linux_agent"
 rm -rf src && mkdir src && cp -r "$HERE/." src/
 cd src && rm -rf build dist ./*.spec .build-venv tests && find . -name __pycache__ -prune -exec rm -rf {} +
+# Bake the release version into the binary so `--version` always matches the release (one source of truth).
+printf 'AGENT_VERSION = "%s"\n' "$VERSION" > _version_baked.py
 # LD_LIBRARY_PATH: resolve shared libraries from the conda env, never from the build host
 LD_LIBRARY_PATH="$WORK/env/lib" "$PY" -m PyInstaller --noconfirm --onefile --clean --name linux_agent \
-    --collect-submodules collectors \
-    --collect-all cryptography --collect-all certifi --collect-all oracledb \
+    --collect-submodules collectors --hidden-import _version_baked \
+    --collect-all cryptography --collect-all certifi --collect-all oracledb --collect-all pymssql \
     --log-level WARN main.py
 BIN="$WORK/src/dist/linux_agent"
 

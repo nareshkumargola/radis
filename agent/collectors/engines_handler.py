@@ -10,13 +10,15 @@ import collectors.dbprobe.postgres
 import collectors.dbprobe.mysql
 import collectors.dbprobe.redis
 import collectors.dbprobe.mongo
+import collectors.dbprobe.sqlserver
 
 INSPECTORS = {"postgresql": "postgres", "mysql": "mysql", "mariadb": "mysql",
-              "oracle": "oracle", "redis": "redis", "mongodb": "mongo"}
+              "oracle": "oracle", "redis": "redis", "mongodb": "mongo",
+              "sqlserver": "sqlserver"}
 _ALIAS = {"postgres": "postgresql", "pg": "postgresql", "psql": "postgresql",
-          "mongo": "mongodb"}
+          "mongo": "mongodb", "mssql": "sqlserver"}
 _DEFAULT_PORT = {"postgresql": 5432, "mysql": 3306, "mariadb": 3306,
-                 "oracle": 1521, "redis": 6379, "mongodb": 27017}
+                 "oracle": 1521, "redis": 6379, "mongodb": 27017, "sqlserver": 1433}
 
 # keys used by this class only — everything else in the detail dict is passed
 # through to the probe untouched (dbname, service_name, sid, sslmode, ...).

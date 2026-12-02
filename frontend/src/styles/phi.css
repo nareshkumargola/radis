@@ -157,49 +157,50 @@
 :root[data-theme="zg"] {
   color-scheme: dark;
 
-  --bg: #05070f;
-  --surface: rgba(16, 22, 42, 0.72);
-  --sunken: rgba(8, 12, 26, 0.65);
-  --text: #e8ecfa;
-  --muted: #8f9bc0;
-  --on-primary: #05070f;
-  --border: rgba(140, 160, 230, 0.16);
-  --border-strong: rgba(140, 160, 230, 0.34);
+  /* GuardLynx cybersecurity theme — deep teal board, cyan/electric-blue accents */
+  --bg: #04141b;
+  --surface: rgba(10, 32, 40, 0.74);
+  --sunken: rgba(5, 20, 26, 0.66);
+  --text: #e9f7f7;
+  --muted: #9fc3c6;
+  --on-primary: #04141b;
+  --border: rgba(90, 200, 205, 0.16);
+  --border-strong: rgba(90, 200, 205, 0.36);
 
-  --primary: #7cf3ff;
-  --primary-hover: #a6f7ff;
-  --accent: #7cf3ff;
-  --accent-hover: #a6f7ff;
-  --accent-soft: rgba(124, 243, 255, 0.14);
-  --wash: rgba(124, 243, 255, 0.08);
-  --focus: #a78bfa;
-  --overlay: rgba(2, 4, 12, 0.72);
+  --primary: #2fe3e3;
+  --primary-hover: #5ff0f0;
+  --accent: #2fe3e3;
+  --accent-hover: #5ff0f0;
+  --accent-soft: rgba(47, 227, 227, 0.14);
+  --wash: rgba(47, 227, 227, 0.08);
+  --focus: #3b82f6;
+  --overlay: rgba(2, 10, 14, 0.74);
 
-  --success: #5ee6a8;
-  --success-soft: rgba(94, 230, 168, 0.16);
+  --success: #27e39a;
+  --success-soft: rgba(39, 227, 154, 0.16);
   --warning: #ffd166;
   --warning-soft: rgba(255, 209, 102, 0.16);
-  --danger: #ff7a90;
-  --danger-soft: rgba(255, 122, 144, 0.18);
+  --danger: #ff6b81;
+  --danger-soft: rgba(255, 107, 129, 0.18);
 
-  --sh1: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(124, 243, 255, 0.05);
-  --sh2: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 24px rgba(124, 243, 255, 0.08);
-  --sh3: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(167, 139, 250, 0.14);
+  --sh1: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(47, 227, 227, 0.05);
+  --sh2: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 24px rgba(47, 227, 227, 0.1);
+  --sh3: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(59, 130, 246, 0.16);
 
-  --zg-glow: 0 0 18px rgba(124, 243, 255, 0.35);
+  --zg-glow: 0 0 18px rgba(47, 227, 227, 0.35);
   --zg-blur: 14px;
 }
 
 :root[data-theme="zg"] body {
   background:
-    radial-gradient(1200px 700px at 12% -10%, rgba(124, 243, 255, 0.12), transparent 60%),
-    radial-gradient(900px 600px at 95% 10%, rgba(167, 139, 250, 0.14), transparent 55%),
-    radial-gradient(700px 500px at 50% 110%, rgba(94, 230, 168, 0.08), transparent 60%),
+    radial-gradient(1200px 760px at 14% -8%, rgba(47, 227, 227, 0.12), transparent 60%),
+    radial-gradient(960px 640px at 95% 6%, rgba(59, 130, 246, 0.14), transparent 55%),
+    radial-gradient(760px 520px at 50% 112%, rgba(39, 227, 154, 0.08), transparent 60%),
     var(--bg);
   background-attachment: fixed;
 }
 
-/* a sparse starfield, drawn once, never animated — it must not distract */
+/* a faint PCB grid with glowing nodes — the security-console backdrop */
 :root[data-theme="zg"] body::before {
   content: "";
   position: fixed;
@@ -207,20 +208,40 @@
   pointer-events: none;
   z-index: 0;
   background-image:
-    radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.55) 50%, transparent 51%),
-    radial-gradient(1px 1px at 70% 15%, rgba(255,255,255,0.45) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 85% 65%, rgba(255,255,255,0.5) 50%, transparent 51%),
-    radial-gradient(1px 1px at 35% 80%, rgba(255,255,255,0.4) 50%, transparent 51%),
-    radial-gradient(1px 1px at 55% 50%, rgba(255,255,255,0.35) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 10% 90%, rgba(255,255,255,0.45) 50%, transparent 51%),
-    radial-gradient(1px 1px at 92% 92%, rgba(255,255,255,0.4) 50%, transparent 51%),
-    radial-gradient(1px 1px at 48% 8%, rgba(255,255,255,0.5) 50%, transparent 51%);
+    linear-gradient(rgba(90, 200, 205, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(90, 200, 205, 0.05) 1px, transparent 1px),
+    radial-gradient(2px 2px at 20% 30%, rgba(47, 227, 227, 0.5) 50%, transparent 51%),
+    radial-gradient(2px 2px at 78% 22%, rgba(59, 130, 246, 0.45) 50%, transparent 51%),
+    radial-gradient(2px 2px at 64% 72%, rgba(39, 227, 154, 0.4) 50%, transparent 51%),
+    radial-gradient(2px 2px at 32% 82%, rgba(47, 227, 227, 0.4) 50%, transparent 51%);
+  background-size: 46px 46px, 46px 46px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  mask-image: radial-gradient(135% 105% at 30% 0%, #000 42%, transparent 88%);
+  opacity: 0.7;
+}
+
+/* a slow scan-glow sweeping down the console — subtle, modern */
+:root[data-theme="zg"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(47, 227, 227, 0.05) 48%, rgba(47, 227, 227, 0.1) 50%, rgba(47, 227, 227, 0.05) 52%, transparent 100%);
+  background-size: 100% 220px;
+  background-repeat: no-repeat;
+  animation: zg-scan 7.5s linear infinite;
   opacity: 0.6;
 }
+@keyframes zg-scan { 0% { background-position: 0 -240px; } 100% { background-position: 0 120vh; } }
 
 /* glass surfaces: anything that uses --surface floats */
 :root[data-theme="zg"] .phi-card,
 :root[data-theme="zg"] .stat-card,
+:root[data-theme="zg"] .kpi-card,
+:root[data-theme="zg"] .agent-card,
+:root[data-theme="zg"] .cred-card,
+:root[data-theme="zg"] .services-panel,
+:root[data-theme="zg"] .agents-section,
 :root[data-theme="zg"] .cp-card,
 :root[data-theme="zg"] .cp-control-detail,
 :root[data-theme="zg"] .cp-table-wrap,
@@ -236,18 +257,61 @@
   -webkit-backdrop-filter: blur(var(--zg-blur));
   box-shadow: var(--sh1);
 }
+
+/* lift + glow on hover across the main cards */
+:root[data-theme="zg"] .stat-card,
+:root[data-theme="zg"] .kpi-card,
+:root[data-theme="zg"] .agent-card,
+:root[data-theme="zg"] .cp-card,
+:root[data-theme="zg"] .wb-widget {
+  transition: transform .2s var(--ease, ease), box-shadow .2s ease, border-color .2s ease;
+}
 :root[data-theme="zg"] .stat-card:hover,
+:root[data-theme="zg"] .kpi-card:hover,
+:root[data-theme="zg"] .agent-card:hover,
 :root[data-theme="zg"] .cp-card:hover,
 :root[data-theme="zg"] .wb-widget:hover {
+  transform: translateY(-3px);
   box-shadow: var(--sh2);
   border-color: var(--border-strong);
 }
+
+/* the KPI accent bar + primary buttons carry the signature cyan glow */
 :root[data-theme="zg"] .phi-btn--primary,
 :root[data-theme="zg"] .cp-btn:not(.cp-btn-ghost) {
+  background: linear-gradient(90deg, var(--success), var(--accent) 55%, var(--focus));
+  background-size: 220% 100%;
+  color: var(--on-primary);
   box-shadow: var(--zg-glow);
+  animation: zg-flow 6s linear infinite;
 }
+@keyframes zg-flow { to { background-position: 220% 0; } }
+
+/* cards ease in on mount; the KPI row staggers */
+:root[data-theme="zg"] .kpi-card,
+:root[data-theme="zg"] .stat-card,
+:root[data-theme="zg"] .wb-widget,
+:root[data-theme="zg"] .phi-card {
+  animation: zg-rise .5s var(--ease, ease) both;
+}
+:root[data-theme="zg"] .kpi-card:nth-child(1) { animation-delay: .02s; }
+:root[data-theme="zg"] .kpi-card:nth-child(2) { animation-delay: .08s; }
+:root[data-theme="zg"] .kpi-card:nth-child(3) { animation-delay: .14s; }
+:root[data-theme="zg"] .kpi-card:nth-child(4) { animation-delay: .20s; }
+:root[data-theme="zg"] .kpi-card:nth-child(5) { animation-delay: .26s; }
+@keyframes zg-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="zg"] { --surface: #10162a; --sunken: #080c1a; }
+  :root[data-theme="zg"] { --surface: #0b2630; --sunken: #061a22; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="zg"] body::after,
+  :root[data-theme="zg"] .phi-btn--primary,
+  :root[data-theme="zg"] .cp-btn:not(.cp-btn-ghost),
+  :root[data-theme="zg"] .kpi-card,
+  :root[data-theme="zg"] .stat-card,
+  :root[data-theme="zg"] .wb-widget,
+  :root[data-theme="zg"] .phi-card { animation: none !important; }
 }
 
 /* The OS decides until someone chooses; the choice is stamped on <html>. */

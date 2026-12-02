@@ -1,0 +1,16 @@
+.brand-logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; line-height: 1; }
+.brand-mark { display: block; flex: none; filter: drop-shadow(0 2px 6px rgba(79, 70, 229, 0.28)); }
+.brand-text { display: inline-flex; flex-direction: column; gap: 2px; }
+.brand-name {
+  font-weight: 800; letter-spacing: 0.14em; font-size: 1.18rem;
+  color: var(--brand-name-color, #1e293b);
+  background: linear-gradient(90deg, #4f46e5, #0ea5e9);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.brand-sub {
+  font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--brand-sub-color, #64748b); font-weight: 600;
+}
+/* on a dark/colored panel */
+.brand-logo.on-dark .brand-name { background: none; -webkit-text-fill-color: #ffffff; color: #ffffff; }
+.brand-logo.on-dark .brand-sub { color: rgba(255, 255, 255, 0.72); }

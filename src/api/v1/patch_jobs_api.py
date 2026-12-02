@@ -288,7 +288,9 @@ async def rollback_options(name: str, transaction_id: Optional[int] = Query(None
     """What can be rolled back on this agent. Windows: the installed KBs from the latest inventory, each with a
     `removable` hint (servicing stack updates never; cumulative updates often only with DISM). Linux: asks the
     agent (`patch_history`): dnf / yum transactions (or, with `transaction_id`, that transaction's packages), or for
-    an apt `package` the previous version from dpkg.log and whether it is still in the repository or the apt cache."""
+    an apt `package` the previous version from dpkg.log, every version installable right now (`available`: the
+    repository + the local .deb cache) and, for a kernel, the kernels still installed on the machine
+    (`installed_kernels`: bootable without any download)."""
     from models.compliance_model import PatchItems
     a = (await db.execute(select(Agents).where(Agents.agent_name == name))).scalars().first()
     if a is None:
@@ -335,6 +337,9 @@ class RollbackRequest(BaseModel):
     transaction_id: Optional[int] = Field(None, ge=1)
     package: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}$")
     title: Optional[str] = Field(None, max_length=300)
+    version: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.+:~-]{0,159}$")   # apt: roll back to this exact version
+    action: Optional[str] = Field(None, pattern=r"^boot_kernel$")                             # kernel: boot an installed older kernel
+    kernel: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.+~-]{0,119}$")      # the installed release to boot
     reboot: Reboot = Field(default_factory=Reboot)
 
 
@@ -344,8 +349,10 @@ async def rollback(body: RollbackRequest, request: Request, db: AsyncSession = D
     Windows: `kb` -> `wusa /uninstall /kb:<n> /quiet /norestart` (servicing stack updates are refused, combined
     cumulative updates that wusa cannot remove are reported with the DISM alternative). dnf / yum:
     `transaction_id` -> `dnf history undo <id>`. Debian / Ubuntu: `package` -> `apt-get install
-    pkg=<previous version>` when that version is still in the repository or the apt cache. `reboot` policy as
-    for installs. The job is verified with a fresh inventory (after the reboot when one happens)."""
+    pkg=<previous version>` when that version is still in the repository or the apt cache; `package` + `version`
+    rolls back to that exact version instead; `action: "boot_kernel"` + `kernel` boots an installed older kernel
+    via GRUB (no download). `reboot` policy as for installs. The job is verified with a fresh inventory (after the
+    reboot when one happens)."""
     _admin(user, "roll back updates")
     a = (await db.execute(select(Agents).where(Agents.agent_name == body.agent_name))).scalars().first()
     if a is None:
@@ -353,15 +360,23 @@ async def rollback(body: RollbackRequest, request: Request, db: AsyncSession = D
     osn = S.os_key(a.os)
     if osn == "windows" and not body.kb:
         raise HTTPException(422, "Windows: give the KB to remove")
-    if osn == "linux" and not (body.transaction_id or body.package):
-        raise HTTPException(422, "Linux: give the dnf / yum transaction_id or the apt package")
+    if osn == "linux" and not (body.transaction_id or body.package or (body.action == "boot_kernel" and body.kernel)):
+        raise HTTPException(422, "Linux: give the dnf / yum transaction_id, the apt package, or action boot_kernel with a kernel")
     raw = {"kb": body.kb.upper() if body.kb else None, "transaction_id": body.transaction_id, "package": body.package,
-           "title": body.title, "reboot": body.reboot.model_dump()}
+           "title": body.title, "version": body.version, "action": body.action, "kernel": body.kernel,
+           "reboot": body.reboot.model_dump()}
     try:
         params = S.validate_params("rollback", raw)
     except ValueError as e:
         raise HTTPException(422, str(e))
-    what = params.get("kb") or (f"transaction {params['transaction_id']}" if params.get("transaction_id") else f"package {params.get('package')}")
+    if params.get("action") == "boot_kernel":
+        what = f"kernel {params.get('kernel')}"
+    elif params.get("kb"):
+        what = params["kb"]
+    elif params.get("transaction_id"):
+        what = f"transaction {params['transaction_id']}"
+    else:
+        what = f"package {params.get('package')}" + (f" to {params['version']}" if params.get("version") else "")
     b, jobs = await S.create_batch(db, kind="rollback", name=f"Roll back {what} on {body.agent_name}",
                                    scope={"kind": "agents", "agents": [body.agent_name]}, params=params, concurrency=1,
                                    stop_after_failures=0, created_by=_who(user))

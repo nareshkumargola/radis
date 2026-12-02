@@ -37,6 +37,7 @@ import VpnPage from "./Vpn/VpnPage";   // v9.1 site-to-site VPN
 import AgentUpdatesPage from "./AgentUpdates/AgentUpdatesPage";   // v9.1 agent releases / one-click upgrades
 import BackupsPage from "./Backups/BackupsPage";   // v9.3 backups to cloud buckets
 import DatabasePage from "./Database/DatabasePage";   // v9.5.3 Administration -> Database
+import RetentionPage from "./Retention/RetentionPage";   // v9.38.x Settings -> Data retention
 import ContainersPage from "./Containers/ContainersPage";   // v9.4 containers (Docker / Podman / CRI, Kubernetes node agent)
 import IdentityPage from "./Identity/IdentityPage";   // v9.1.1 Identity (AD / PAM / Entra)
 import ActivityLogsPage from "./Console/ActivityLogsPage";
@@ -230,6 +231,7 @@ function AppContent() {
           <Route path="/app/agent-updates" element={<ProtectedRoute element={<AgentUpdatesPage />} />} />
           <Route path="/app/backups" element={<ProtectedRoute element={<BackupsPage />} />} />
           <Route path="/app/database" element={<ProtectedRoute element={<DatabasePage />} />} />
+          <Route path="/app/retention" element={<ProtectedRoute element={<RetentionPage />} />} />
           <Route path="/app/containers" element={<ProtectedRoute element={<ContainersPage />} />} />
           <Route path="/app/identity" element={<ProtectedRoute element={<IdentityPage />} />} />
           <Route path="/app/activity-logs" element={<ProtectedRoute element={<ActivityLogsPage />} />} />

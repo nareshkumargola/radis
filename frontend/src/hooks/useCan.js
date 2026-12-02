@@ -27,6 +27,7 @@ export const SELF_SERVICE = new Set(["overview", "desktop", "grafana", "settings
  *  know the id yet (or a custom role saved before it existed) does not lock everyone out of the page. */
 export const FALLBACK = { "xdr-desktops": "xdr-map", backups: "settings", vapt: "compliance" };
 FALLBACK.database = "settings";   // v9.5.3: a server before 9.5.3 has no Database module
+FALLBACK.retention = "settings";   // v9.38.x: Data retention is gated by the Settings module
 FALLBACK.containers = "xdr-desktops";   // v9.4: a role saved before Containers existed gets its Desktops level
 FALLBACK["customer-accounts"] = "users";   // v9.17.0 SaaS operator page: the server lets super admins only
 FALLBACK["xdr-protect"] = "response";   // v9.20.0 endpoint protection: a role from before it gets its Response level

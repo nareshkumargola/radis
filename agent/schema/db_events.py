@@ -9,6 +9,7 @@ from schema.mysql_db_event import MysqlDbEvent
 from schema.oracle_db_event import OracleDbEvent
 from schema.redis_db_event import RedisDbEvent
 from schema.mongo_db_event import MongoDbEvent
+from schema.sqlserver_db_event import SqlServerDbEvent
 
 EVENT_FOR_ENGINE = {
     "postgresql": PostgresDbEvent,
@@ -19,7 +20,9 @@ EVENT_FOR_ENGINE = {
     "redis":      RedisDbEvent,
     "mongodb":    MongoDbEvent,
     "mongo":      MongoDbEvent,
+    "sqlserver":  SqlServerDbEvent,
+    "mssql":      SqlServerDbEvent,
 }
 
 __all__ = ["EVENT_FOR_ENGINE", "PostgresDbEvent", "MysqlDbEvent",
-           "OracleDbEvent", "RedisDbEvent", "MongoDbEvent"]
+           "OracleDbEvent", "RedisDbEvent", "MongoDbEvent", "SqlServerDbEvent"]

@@ -63,7 +63,7 @@ def test_password_reset_flow_end_to_end():
             async def one_account(db=None):
                 return [{"key": "env:test", "origin": "env", "kind": "gmail", "label": "test", "sender": "radis@test", "host": "h", "port": 1}]
 
-            async def send_with(a, to, subject, body):
+            async def send_with(a, to, subject, body, html=None):
                 await fake_send(to, subject, body)
             with patch("system_mail.accounts", one_account), \
                  patch("system_mail.send_with", send_with), \

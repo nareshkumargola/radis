@@ -60,7 +60,7 @@ const DEFAULT_LIMIT = 1;
 // v9.6.7: web and application servers have no sessions / replication views
 const NOT_A_DATABASE = new Set(["nginx", "apache", "httpd", "iis", "wildfly", "jboss", "tomcat", "weblogic"]);
 const ENGINE_LABEL = { weblogic: "WebLogic", wildfly: "WildFly", jboss: "JBoss", tomcat: "Tomcat", nginx: "nginx", apache: "Apache", httpd: "Apache",
-  iis: "IIS", postgresql: "PostgreSQL", mysql: "MySQL", mariadb: "MariaDB", oracle: "Oracle Database", redis: "Redis", mongodb: "MongoDB", mssql: "SQL Server" };
+  iis: "IIS", postgresql: "PostgreSQL", mysql: "MySQL", mariadb: "MariaDB", oracle: "Oracle Database", redis: "Redis", mongodb: "MongoDB", mssql: "SQL Server", sqlserver: "SQL Server" };
 const engineLabel = (e) => ENGINE_LABEL[String(e || "").toLowerCase()] || String(e || "component");
 
 /**

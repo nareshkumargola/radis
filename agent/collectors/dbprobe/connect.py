@@ -66,6 +66,28 @@ def mysql_kwargs(p: Dict[str, Any], timeout: int = 8) -> Dict[str, Any]:
     return kw
 
 
+def mssql_kwargs(p: Dict[str, Any], timeout: int = 8) -> Dict[str, Any]:
+    """Arguments for pymssql.connect(). Managed SQL Server (Amazon RDS, Azure SQL MI) usually
+    forces TLS; pymssql negotiates encryption with the server, so `encrypt` only records intent.
+    A named instance is reached by host\\instance (no port) or host + port."""
+    host = p.get("host") or "127.0.0.1"
+    instance = str(p.get("instance") or "").strip()
+    server = f"{host}\\{instance}" if instance else host
+    kw: Dict[str, Any] = dict(server=server, user=p.get("user"), password=p.get("password") or "",
+                              login_timeout=_int(p.get("connect_timeout"), timeout),
+                              timeout=_int(p.get("query_timeout"), 15),
+                              appname="sentinel_db_discovery", charset="UTF-8")
+    # A named instance is resolved by the SQL Browser; otherwise connect by port.
+    if not instance:
+        kw["port"] = _int(p.get("port"), 1433)
+    if p.get("dbname"):
+        kw["database"] = p["dbname"]
+    tds = str(p.get("tds_version") or "").strip()
+    if tds:
+        kw["tds_version"] = tds
+    return kw
+
+
 def mongo_client(p: Dict[str, Any], timeout_ms: int = 8000):
     import pymongo
     kw: Dict[str, Any] = dict(serverSelectionTimeoutMS=timeout_ms, connectTimeoutMS=timeout_ms)

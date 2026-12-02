@@ -23,7 +23,8 @@ from sqlalchemy import select, func, and_, or_, insert
 
 from models.db_replication_model import DbReplicationPairs as P, DbReplicationSamples as Sm
 
-ENGINES = {"postgres_health": "postgresql", "mysql_health": "mysql", "oracle_health": "oracle"}
+ENGINES = {"postgres_health": "postgresql", "mysql_health": "mysql", "oracle_health": "oracle",
+           "sqlserver_health": "sqlserver"}
 FRESH_S = 600.0                                       # a sample older than this is "stale"
 
 

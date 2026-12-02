@@ -639,6 +639,7 @@ export const CHECK_GROUPS = [
       // the card lands when the check ran and found nobody
       "locks_blocking",
       "resource_limits",
+      "wait_stats",               // SQL Server: top waits
     ],
   },
   {
@@ -651,6 +652,8 @@ export const CHECK_GROUPS = [
       "fast_recovery_area",
       "database_size",
       "database_sizes",
+      "io_stalls",                // SQL Server: per-file I/O stalls
+      "tempdb",                   // SQL Server: tempdb usage
     ],
   },
   {
@@ -667,6 +670,8 @@ export const CHECK_GROUPS = [
       "wraparound_risk",
       "cache_hit_ratio",
       "memory",
+      "buffer_cache",             // SQL Server: cache hit ratio + page life expectancy
+      "top_queries",              // SQL Server: top queries by CPU
     ],
   },
   {
@@ -679,6 +684,9 @@ export const CHECK_GROUPS = [
       "replication_delay",
       "standby_destinations",
       "alert_log_errors",
+      "backups",                  // SQL Server: last full / log backup per database
+      "always_on",                // SQL Server: Always On availability replicas
+      "replication",              // normalised primary / DR state (shared shape)
     ],
   },
   {

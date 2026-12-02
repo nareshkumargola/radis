@@ -53,6 +53,7 @@ import { LuDatabaseBackup } from "react-icons/lu";   // v9.3 Backups
 import { LuShipWheel } from "react-icons/lu";   // v9.4 Kubernetes
 import { LuContainer } from "react-icons/lu";   // v9.4 Containers
 import { LuDatabaseZap } from "react-icons/lu";   // v9.5.3 Database
+import { LuArchive } from "react-icons/lu";   // v9.38.x Data retention
 import { LuFish } from "react-icons/lu";   // v9.21.0 Phishing simulation (security awareness)
 
 export const NAV_ITEMS = {
@@ -125,6 +126,7 @@ export const NAV_ITEMS = {
   "agent-updates": { label: "Agent updates", icon: LuCircleArrowUp, path: "/app/agent-updates" },
   backups: { label: "Backups", icon: LuDatabaseBackup, path: "/app/backups" },   // v9.3
   database: { label: "Database", icon: LuDatabaseZap, path: "/app/database" },   // v9.5.3 indexes, table sizes, slow queries
+  retention: { label: "Data retention", icon: LuArchive, path: "/app/retention" },   // v9.38.x per-feature retention + purge
 };
 
 /** The menu, grouped by what someone came to do. Each id exactly once. */
@@ -133,7 +135,7 @@ export const NAV_SECTIONS = [
   { title: "Monitoring", items: ["soc", "identity", "xdr", "awareness", "syslog", "network", "events", "cloudmon", "containers", "messages", "activity"] },
   { title: "Protection", items: ["waf", "aiflows", "apm", "vapt", "threat"] },
   { title: "Reports", items: ["compliance", "reports"] },
-  { title: "Administration", items: ["policies", "integrations", "access-menu", "customer-accounts", "settings", "cloud", "vpn", "agent-updates", "backups", "database"] },
+  { title: "Administration", items: ["policies", "integrations", "access-menu", "customer-accounts", "settings", "cloud", "vpn", "agent-updates", "backups", "database", "retention"] },
 ];
 
 // v9.4: Kubernetes goes right after Cloud monitoring (added as its own line so parallel areas can add theirs)
